@@ -95,10 +95,20 @@ const Letters = {
    */
   async schoolData(overrides = {}) {
     const [assignment, config] = await Promise.all([Assignment.get(), Registration.getConfig()]);
+    // 21.11.2026: время занятий — из расписания (своё время школы учтено);
+    // нет даты окончания — суббота недели школы (начало + 5 дней).
+    let hours = '';
+    let end = assignment.endDate || '';
+    if (typeof PSSchedule !== 'undefined') {
+      const lang = PSDocLang.get();
+      hours = PSSchedule.hours(PSSchedule.build(assignment.startDate || '', await PSSchedule.times(), lang), PSDocLang.LOCALES[lang] || lang);
+      if (!end && assignment.startDate) end = PSSchedule.addDays(assignment.startDate, PSSchedule.DAYS - 1);
+    }
     return {
       school: {
         startDate: this.date(assignment.startDate),
-        endDate: this.date(assignment.endDate),
+        endDate: this.date(end),
+        hours,
         place: assignment.location || '',
         teacherA: assignment.teacherA || '',
         teacherB: assignment.teacherB || '',

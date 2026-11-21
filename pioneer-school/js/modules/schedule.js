@@ -338,6 +338,29 @@ const PSSchedule = {
     };
   },
 
+  /**
+   * Время занятий одной строкой для писем: подряд идущие дни с одинаковым
+   * временем — диапазоном. «пн–пт 08:25–16:35, сб 08:25–15:15». Чистая.
+   *  days — build(...); locale — язык документа (для названий дней).
+   */
+  hours(days, locale) {
+    const ref = '2024-01-01'; // понедельник: имена дней без даты начала
+    const name = (d) => {
+      const iso = d.date || this.addDays(ref, d.day - 1);
+      try { return new Date(iso + 'T00:00:00').toLocaleDateString(locale || 'ru', { weekday: 'short' }); } catch (e) { return String(d.day); }
+    };
+    const spans = (days || []).map((d) => {
+      const ls = d.slots.filter((s) => s.kind === 'lesson');
+      return { d, time: ls.length ? ls[0].start + '–' + ls[ls.length - 1].end : '' };
+    }).filter((x) => x.time);
+    const groups = [];
+    spans.forEach((x) => {
+      const g = groups[groups.length - 1];
+      if (g && g.time === x.time) g.last = x.d; else groups.push({ first: x.d, last: x.d, time: x.time });
+    });
+    return groups.map((g) => (g.first === g.last ? name(g.first) : name(g.first) + '–' + name(g.last)) + ' ' + g.time).join(', ');
+  },
+
   /** Номер дня школы для даты today или null (вне школы). */
   dayOn(startDate, today) {
     for (let i = 0; i < this.DAYS; i++) if (this.addDays(startDate, i) === today) return i + 1;
