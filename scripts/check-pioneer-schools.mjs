@@ -197,6 +197,62 @@ const LEGACY = {
   await p2.DB.ready();
   ok('повторный запуск идемпотентен', p2.DB.schools().length === 1 && p2.DB.schools()[0].id === p.DB.schools()[0].id);
 
+  console.log('7. Архив, корзина, удаление навсегда (27.11.2026)');
+  {
+    const q = page();
+    await q.DB.ready();
+    const a = q.DB.currentSchool().id;
+    await q.DB.put('students', { id: 'arch-1', values: { name: 'А' } });
+    await q.DB.setMeta('dispatch', { x: 1 });
+    let e7 = null;
+    try { await q.Schools.archive(a); } catch (e) { e7 = e.message; }
+    ok('активную в архив — отказ', e7 && e7.includes('archive_completed'));
+    await q.Schools.complete(a);
+    const b = (await q.Schools.create({ language: 'de' })).id;
+    await q.DB.put('students', { id: 'keep-1', values: { name: 'Б' } });
+    await q.Schools.archive(a);
+    let sa = q.DB.schools().find((s) => s.id === a);
+    ok('в архиве: отметка и только чтение', !!sa.archivedAt && q.DB.isReadOnly(a));
+    ok('архивную не вернуть в работу', !q.Schools.canReopen(sa));
+    ok('архивная видна в list()/archived()', q.Schools.list().some((s) => s.id === a) && q.Schools.archived().some((s) => s.id === a));
+    e7 = null;
+    try { await q.Schools.trash(b); } catch (e) { e7 = e.message; }
+    ok('в корзину не из архива — отказ', e7 && e7.includes('trash_archived'));
+    await q.DB.setCurrentSchool(a);
+    await q.Schools.trash(a);
+    ok('в корзине: не в list(), есть в trashed()', !q.Schools.list().some((s) => s.id === a) && q.Schools.trashed().some((s) => s.id === a));
+    ok('выбранная ушла в корзину → выбрана рабочая', q.DB.currentSchool().id === b);
+    e7 = null;
+    try { await q.DB.setCurrentSchool(a); } catch (e) { e7 = e.message; }
+    ok('школу из корзины не выбрать', !!e7);
+    ok('данные в корзине целы', (await q.DB.inSchool(a).get('students', 'arch-1')) !== null);
+    await q.Schools.restoreFromTrash(a);
+    sa = q.DB.schools().find((s) => s.id === a);
+    ok('из корзины → снова в архиве', !sa.trashedAt && !!sa.archivedAt);
+    e7 = null;
+    try { await q.Schools.purge(a); } catch (e) { e7 = e.message; }
+    ok('удалить навсегда не из корзины — отказ', e7 && e7.includes('not_trashed'));
+    await q.Schools.trash(a);
+    const dump7 = await q.DB.exportAll();
+    ok('копия хранит отметки реестра', dump7.meta.find((m) => m.key === 'schools').value.some((s) => s.id === a && s.trashedAt && s.archivedAt));
+    ok('до срока корзина не чистится', (await q.Schools.purgeExpired(new Date())) === 0);
+    ok('через 31 день — удалена', (await q.Schools.purgeExpired(new Date(Date.now() + 31 * 86400000))) === 1);
+    ok('школы нет в реестре', !q.DB.schools().some((s) => s.id === a));
+    raw = await rawOpenV2();
+    const left = [];
+    for (const n of ['meta', 'students']) left.push(...(await rawAll(raw, n)).filter((k) => String(k).startsWith(a + '|')));
+    raw.close();
+    ok('ни одной записи удалённой школы', left.length === 0, left.join(','));
+    ok('соседняя школа цела', (await q.DB.inSchool(b).get('students', 'keep-1')) !== null);
+    await q.Schools.complete(b);
+    await q.Schools.archive(b);
+    await q.Schools.trash(b);
+    const cur = q.DB.currentSchool();
+    ok('всё в корзине → новая рабочая школа', cur && cur.id !== b && !cur.completed && !cur.trashedAt);
+    await q.DB.importAll(dump7);
+    ok('восстановление копии возвращает корзину как есть', q.Schools.trashed().some((s) => s.id === a));
+  }
+
   console.log(fails ? `\nИтого провалено: ${fails}` : '\nИтого: все сценарии пройдены');
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });

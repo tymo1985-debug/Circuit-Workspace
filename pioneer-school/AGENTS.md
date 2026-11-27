@@ -45,6 +45,20 @@
 - Проверка — `scripts/check-pioneer-schools.mjs`; подробности —
   `docs/journal/db.md` (14.11.2026).
 
+## Архив и корзина школ (27.11.2026) — инварианты
+
+- Путь: завершена → в архиве (`archivedAt`) → в корзине (`trashedAt`,
+  `Schools.TRASH_DAYS` = 30) → удалена навсегда. Правила и переходы — только
+  `js/modules/schools.js` (`archive` / `unarchive` / `trash` /
+  `restoreFromTrash` / `purge` / `purgeExpired`); в реестр руками не писать.
+- `Schools.list()` — без корзины; полный реестр — `DB.schools()`. Школа в
+  корзине не выбирается (`setCurrentSchool` — отказ, `DB.reconcile` выбирает
+  рабочую или заводит новую).
+- Физическое удаление — только `DB.purgeSchool` (одна транзакция, мимо
+  `PS_READONLY`). `previousInvites` — снимок (номер, год), ссылкой не является:
+  удаление старой школы его не ломает.
+- `anonymizedAt` зарезервирован под Ф4. Проверка — `check-pioneer-schools.mjs` §7.
+
 ## Формуляр (Ф2, 14.11.2026) — инварианты
 
 - Ключи полей анкеты — контракт с IndexedDB, копиями и именами полей PDF

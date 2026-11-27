@@ -46,7 +46,13 @@ const STORES = [
    ничего не меняет.
 
    Завершённая школа — только чтение: запись в неё отклоняется здесь же,
-   ошибкой с code = 'PS_READONLY' (интерфейс дополнительно гасит поля). */
+   ошибкой с code = 'PS_READONLY' (интерфейс дополнительно гасит поля).
+
+   АРХИВ И КОРЗИНА (27.11.2026). Поля реестра `archivedAt` / `trashedAt` /
+   `anonymizedAt` (ISO или null; нет поля = null, старые копии читаются как
+   есть). Правила — js/modules/schools.js. Здесь только два инварианта:
+   выбранной не может быть школа в корзине, и физическое удаление школы —
+   только purgeSchool (все хранилища + meta по префиксу, мимо PS_READONLY). */
 const SCOPE_SEP = '|';
 const SCOPED_STORES = STORES.filter((name) => name !== 'meta');
 // Ф6: библиотека 18 заданий, таблица уроков и шаблон плана — общие для всех школ.
@@ -90,6 +96,10 @@ function defaultSchoolLanguage() {
   } catch (e) { /* язык документа ещё не поднят */ }
   return 'ru';
 }
+function nextNumber(schools, year) {
+  return schools.filter((s) => s.year === year).reduce((max, s) => Math.max(max, s.number || 0), 0) + 1;
+}
+function isTrashedSchool(school) { return !!(school && school.trashedAt); }
 function newSchool(number, language) {
   const now = new Date();
   return {
@@ -100,7 +110,10 @@ function newSchool(number, language) {
     stage: 1,
     completed: false,
     createdAt: now.toISOString(),
-    completedAt: null
+    completedAt: null,
+    archivedAt: null,
+    trashedAt: null,
+    anonymizedAt: null
   };
 }
 
@@ -154,9 +167,17 @@ async function ensureSchools(db) {
     await txDone(wt);
   }
 
-  if (!schools.some((s) => s.id === currentId)) {
-    const open = schools.filter((s) => !s.completed);
-    currentId = (open[open.length - 1] || schools[schools.length - 1]).id;
+  // Все школы в корзине — рабочей нет: заводится новая, как при первом запуске.
+  if (!schools.some((s) => !isTrashedSchool(s))) {
+    schools = [...schools, newSchool(nextNumber(schools, new Date().getFullYear()))].sort(schoolOrder);
+    registryChanged = true;
+  }
+
+  const current = schools.find((s) => s.id === currentId);
+  if (!current || isTrashedSchool(current)) {
+    const usable = schools.filter((s) => !isTrashedSchool(s));
+    const open = usable.filter((s) => !s.completed);
+    currentId = (open[open.length - 1] || usable[usable.length - 1]).id;
     registryChanged = true;
   }
 
@@ -352,12 +373,40 @@ const DB = {
     return this.schools();
   },
 
+  // Привести реестр к инвариантам (выбранная школа, рабочая школа) тем же
+  // шагом, что при открытии базы. Идемпотентно.
+  async reconcile() {
+    await ensureSchools(await openDB());
+    return this.currentSchool();
+  },
+
   async setCurrentSchool(schoolId) {
     await openDB();
-    if (!scope.schools.some((s) => s.id === schoolId)) throw new Error('unknown school: ' + schoolId);
+    const school = scope.schools.find((s) => s.id === schoolId);
+    if (!school) throw new Error('unknown school: ' + schoolId);
+    if (isTrashedSchool(school)) throw new Error('school in trash: ' + schoolId);
     await rawPutMeta('currentSchoolId', schoolId);
     scope.currentId = schoolId;
     return this.currentSchool();
+  },
+
+  // Физическое удаление школы: все её записи во всех хранилищах и её meta,
+  // затем запись реестра. Одна транзакция — либо всё, либо ничего. Мимо
+  // PS_READONLY намеренно: удаляются завершённые школы. Кого можно удалять —
+  // решает Schools (только из корзины); здесь — только механика.
+  async purgeSchool(schoolId) {
+    const db = await openDB();
+    if (!schoolId || !scope.schools.some((s) => s.id === schoolId)) throw new Error('unknown school: ' + schoolId);
+    const wt = db.transaction(STORES, 'readwrite');
+    STORES.forEach((name) => wt.objectStore(name).delete(schoolRange(schoolId)));
+    const rest = scope.schools.filter((s) => s.id !== schoolId);
+    wt.objectStore('meta').put({ key: 'schools', value: rest, updatedAt: new Date().toISOString() });
+    await txDone(wt);
+    scope.schools = rest;
+    // Выбранная школа, рабочая школа при пустом реестре — тем же шагом, что
+    // при открытии базы.
+    await ensureSchools(db);
+    return true;
   },
 
   // Полный экспорт всей базы в один JSON-объект (резервная копия): ВСЕ школы,

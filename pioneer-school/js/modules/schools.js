@@ -8,15 +8,37 @@
 // Хранение и привязка записей к школе — js/db.js («ШКОЛЫ»). Здесь — правила
 // и подписи. Отметку «завершена» в Ф1 ставит человек; в Ф7 её дополнит шаг
 // «Итог» (присутствие, S-253).
+//
+// Жизненный цикл (27.11.2026, решение Алекса):
+//   активна → завершена → в архиве → в корзине (30 дней) → удалена навсегда.
+// Поля реестра: archivedAt / trashedAt / anonymizedAt (ISO или null).
+//   - В архив — только завершённая. Архивная остаётся только для чтения;
+//     вернуть в работу (reopen) нельзя, сначала — из архива.
+//   - В корзину — только архивная (удаление только из архива). Из корзины
+//     возвращается в архив. Через TRASH_DAYS удаляется навсегда (purgeExpired).
+//   - Школа в корзине не выбирается и не видна в списках (list()).
+//   - Обезличивание — только архивной, только вручную (Ф4).
 
 const Schools = {
-  list() { return DB.schools(); },
+  TRASH_DAYS: 30,
+
+  // Все школы, кроме корзины. Полный реестр — DB.schools().
+  list() { return DB.schools().filter((s) => !s.trashedAt); },
+  active() { return this.list().filter((s) => !s.archivedAt); },
+  archived() { return this.list().filter((s) => !!s.archivedAt); },
+  trashed() { return DB.schools().filter((s) => !!s.trashedAt); },
+
+  isArchived(school) { return !!(school && school.archivedAt); },
+  isTrashed(school) { return !!(school && school.trashedAt); },
+  isAnonymized(school) { return !!(school && school.anonymizedAt); },
   current() { return DB.currentSchool(); },
   isReadOnly() { return DB.isReadOnly(); },
 
   label(school) { return school ? T('ps.school.label', { n: school.number }) : ''; },
 
   stateLabel(school) {
+    if (this.isTrashed(school)) return T('ps.school.state.trashed');
+    if (this.isArchived(school)) return T('ps.school.state.archived');
     return T(school && school.completed ? 'ps.school.state.completed' : 'ps.school.state.active');
   },
 
@@ -34,7 +56,7 @@ const Schools = {
   canCreate() { return !this.openSchool(); },
 
   async create({ language }) {
-    const list = this.list();
+    const list = DB.schools();
     if (list.some((s) => !s.completed)) throw new Error(T('ps.school.err.finish_first'));
     const lang = String(language || '').trim();
     if (!lang) throw new Error(T('ps.school.err.language'));
@@ -49,7 +71,10 @@ const Schools = {
       stage: 1,
       completed: false,
       createdAt: now.toISOString(),
-      completedAt: null
+      completedAt: null,
+      archivedAt: null,
+      trashedAt: null,
+      anonymizedAt: null
     };
     await DB.saveSchools([...list, school]);
     await DB.setCurrentSchool(school.id);
@@ -57,7 +82,7 @@ const Schools = {
   },
 
   async complete(schoolId) {
-    const list = this.list();
+    const list = DB.schools();
     const school = list.find((s) => s.id === schoolId);
     if (!school || school.completed) return null;
     school.completed = true;
@@ -69,12 +94,13 @@ const Schools = {
   // Вернуть в работу можно только последнюю школу: иначе открытых стало бы
   // две, а школы идут строго по очереди.
   canReopen(school) {
-    const list = this.list();
-    return !!(school && school.completed && list.length && list[list.length - 1].id === school.id);
+    const list = DB.schools();
+    return !!(school && school.completed && !school.archivedAt && !school.trashedAt
+      && list.length && list[list.length - 1].id === school.id);
   },
 
   async reopen(schoolId) {
-    const list = this.list();
+    const list = DB.schools();
     const school = list.find((s) => s.id === schoolId);
     if (!this.canReopen(school)) throw new Error(T('ps.school.err.reopen_last'));
     school.completed = false;
@@ -84,7 +110,7 @@ const Schools = {
   },
 
   async setLanguage(schoolId, language) {
-    const list = this.list();
+    const list = DB.schools();
     const school = list.find((s) => s.id === schoolId);
     if (!school) return null;
     if (school.completed) {
@@ -97,6 +123,64 @@ const Schools = {
     school.language = lang;
     await DB.saveSchools(list);
     return school;
+  },
+
+  // ---------- Архив и корзина (27.11.2026) ----------
+
+  canArchive(school) { return !!(school && school.completed && !school.archivedAt && !school.trashedAt); },
+  canUnarchive(school) { return !!(school && school.archivedAt && !school.trashedAt); },
+  canTrash(school) { return this.canUnarchive(school); },
+  canRestoreFromTrash(school) { return this.isTrashed(school); },
+
+  async _mark(schoolId, check, patch, errKey) {
+    const list = DB.schools();
+    const school = list.find((s) => s.id === schoolId);
+    if (!check.call(this, school)) throw new Error(T(errKey));
+    Object.assign(school, patch);
+    await DB.saveSchools(list);
+    // Выбранная школа в корзине недопустима — реестр выбирает рабочую сам
+    // (а если рабочих не осталось — заводит новую), см. ensureSchools.
+    if (patch.trashedAt) await DB.reconcile();
+    return { ...school };
+  },
+
+  archive(schoolId) {
+    return this._mark(schoolId, this.canArchive, { archivedAt: new Date().toISOString() }, 'ps.school.err.archive_completed');
+  },
+  unarchive(schoolId) {
+    return this._mark(schoolId, this.canUnarchive, { archivedAt: null }, 'ps.school.err.not_archived');
+  },
+  trash(schoolId) {
+    return this._mark(schoolId, this.canTrash, { trashedAt: new Date().toISOString() }, 'ps.school.err.trash_archived');
+  },
+  restoreFromTrash(schoolId) {
+    return this._mark(schoolId, this.canRestoreFromTrash, { trashedAt: null }, 'ps.school.err.not_trashed');
+  },
+
+  // Дата окончательного удаления школы из корзины (или null).
+  purgeDate(school) {
+    if (!this.isTrashed(school)) return null;
+    const t = Date.parse(school.trashedAt);
+    return Number.isFinite(t) ? new Date(t + this.TRASH_DAYS * 86400000) : null;
+  },
+
+  // Удалить навсегда — только из корзины.
+  async purge(schoolId) {
+    const school = DB.schools().find((s) => s.id === schoolId);
+    if (!this.isTrashed(school)) throw new Error(T('ps.school.err.not_trashed'));
+    await DB.purgeSchool(schoolId);
+    return true;
+  },
+
+  // Удалить навсегда всё, что пролежало в корзине TRASH_DAYS. Возвращает
+  // число удалённых школ. Вызов — при старте модуля (Ф3).
+  async purgeExpired(now = new Date()) {
+    const due = this.trashed().filter((s) => {
+      const d = this.purgeDate(s);
+      return d && d.getTime() <= now.getTime();
+    });
+    for (const s of due) await DB.purgeSchool(s.id);
+    return due.length;
   }
 };
 
