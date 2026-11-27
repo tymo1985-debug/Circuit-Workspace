@@ -216,7 +216,7 @@ self.CW_PRECACHE = {
   "shared/planner.js": "599c4dab94eafb15",
   "shared/print.js": "b4ecfe94b84c6c8c",
   "shared/profile.js": "d8ece763ca124814",
-  "shared/release-manifest.js": "e2f14d72bd206f77",
+  "shared/release-manifest.js": "97bafc72cc22edac",
   "shared/sender.js": "07df4346c1e4da79",
   "shared/serviceyear.js": "2412113b8ab97c74",
   "shared/snapshots.js": "d9a07c9a97b6dedf",
@@ -236,5 +236,5 @@ self.CW_PRECACHE = {
   "shared/vendor/pdf.min.js": "1fc294eefda602e5",
   "shared/vendor/pdf.worker.min.js": "99732130603cd498",
   "shared/vendor/xlsx.full.min.js": "c9506197caf809a0",
-  "shared/version.js": "19c5d3befda4dab9",
+  "shared/version.js": "1a5309946b6519eb",
 };
