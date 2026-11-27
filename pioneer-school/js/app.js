@@ -2652,14 +2652,18 @@ function renderSchoolSwitch() {
   const select = document.getElementById('ps-school-select');
   if (!select) return;
   const current = Schools.current();
-  select.innerHTML = Schools.list().slice().reverse()
-    .map((school) => `<option value="${esc(school.id)}" ${current && school.id === current.id ? 'selected' : ''}>${esc(Schools.fullLabel(school))}</option>`)
-    .join('');
+  const opt = (school) => `<option value="${esc(school.id)}" ${current && school.id === current.id ? 'selected' : ''}>${esc(Schools.fullLabel(school))}</option>`;
+  // Архив — отдельной группой в конце: просмотр без лишних шагов, но рабочие
+  // школы не тонут среди прошлых.
+  const archived = Schools.archived().slice().reverse();
+  select.innerHTML = Schools.active().slice().reverse().map(opt).join('')
+    + (archived.length ? `<optgroup label="${esc(T('ps.school.archive_group'))}">${archived.map(opt).join('')}</optgroup>` : '');
   const banner = document.getElementById('ps-school-banner');
   if (banner) {
     const ro = current && current.completed;
     banner.hidden = !ro;
-    banner.textContent = ro ? T('ps.school.banner_readonly', { school: Schools.label(current) }) : '';
+    banner.textContent = !ro ? ''
+      : T(Schools.isArchived(current) ? 'ps.school.banner_archived' : 'ps.school.banner_readonly', { school: Schools.label(current) });
   }
   document.body.classList.toggle('ps-readonly', !!(current && current.completed));
 }
@@ -2676,28 +2680,46 @@ async function switchSchool(schoolId) {
   rerenderCurrentRoute();
 }
 
-function openSchoolsModal() {
-  const list = Schools.list();
-  const current = Schools.current();
-  const open = Schools.openSchool();
-  const rows = list.slice().reverse().map((school) => {
-    const isCurrent = current && school.id === current.id;
-    const actions = [];
-    if (!isCurrent) actions.push(`<button type="button" class="md-btn md-btn-text" data-school-open="${esc(school.id)}">${T('ps.school.open')}</button>`);
-    if (!school.completed) actions.push(`<button type="button" class="md-btn md-btn-outlined" data-school-complete="${esc(school.id)}">${T('ps.school.complete')}</button>`);
-    if (Schools.canReopen(school)) actions.push(`<button type="button" class="md-btn md-btn-text" data-school-reopen="${esc(school.id)}">${T('ps.school.reopen')}</button>`);
-    const lang = school.completed
-      ? `<span class="hint">${esc(T('ps.school.language'))}: ${esc(Students.languageName(school.language))}</span>`
-      : `<label class="ps-school-lang">${esc(T('ps.school.language'))} <select data-school-lang="${esc(school.id)}">${schoolLanguageOptions(school.language)}</select></label>`;
-    return `<div class="ps-school-row${isCurrent ? ' is-current' : ''}">
+function schoolRow(school, current) {
+  const isCurrent = current && school.id === current.id;
+  const archived = Schools.isArchived(school);
+  const actions = [];
+  if (!isCurrent) actions.push(`<button type="button" class="md-btn md-btn-text" data-school-open="${esc(school.id)}">${T('ps.school.open')}</button>`);
+  if (!school.completed) actions.push(`<button type="button" class="md-btn md-btn-outlined" data-school-complete="${esc(school.id)}">${T('ps.school.complete')}</button>`);
+  if (Schools.canReopen(school)) actions.push(`<button type="button" class="md-btn md-btn-text" data-school-reopen="${esc(school.id)}">${T('ps.school.reopen')}</button>`);
+  if (Schools.canArchive(school)) actions.push(`<button type="button" class="md-btn md-btn-text" data-school-archive="${esc(school.id)}">${T('ps.school.archive')}</button>`);
+  if (Schools.canUnarchive(school)) actions.push(`<button type="button" class="md-btn md-btn-text" data-school-unarchive="${esc(school.id)}">${T('ps.school.unarchive')}</button>`);
+  const lang = school.completed
+    ? `<span class="hint">${esc(T('ps.school.language'))}: ${esc(Students.languageName(school.language))}</span>`
+    : `<label class="ps-school-lang">${esc(T('ps.school.language'))} <select data-school-lang="${esc(school.id)}">${schoolLanguageOptions(school.language)}</select></label>`;
+  const stateClass = archived ? 'ps-status--archived' : (school.completed ? 'ps-status--attended' : 'ps-status--willCome');
+  return `<div class="ps-school-row${isCurrent ? ' is-current' : ''}">
       <div class="ps-school-row__main">
         <b>${esc(Schools.label(school))} · ${esc(school.year)}</b>
-        <span class="ps-status ${school.completed ? 'ps-status--attended' : 'ps-status--willCome'}">${esc(Schools.stateLabel(school))}</span>
+        <span class="ps-status ${stateClass}">${esc(Schools.stateLabel(school))}</span>
         ${isCurrent ? `<span class="hint">${esc(T('ps.school.current'))}</span>` : ''}
       </div>
       <div class="ps-school-row__side">${lang}<span class="btn-row">${actions.join('')}</span></div>
     </div>`;
-  }).join('');
+}
+
+let psArchiveOpen = false;
+
+function openSchoolsModal() {
+  const list = Schools.list();
+  const current = Schools.current();
+  const open = Schools.openSchool();
+  const rows = Schools.active().slice().reverse().map((school) => schoolRow(school, current)).join('');
+  const archived = Schools.archived().slice().reverse();
+  // Свёрнут по умолчанию; раскрыт, если открытая сейчас школа — архивная.
+  const archiveOpen = psArchiveOpen || Schools.isArchived(current);
+  const archiveBlock = archived.length
+    ? `<details class="ps-school-archive" id="ps-school-archive"${archiveOpen ? ' open' : ''}>
+        <summary>${esc(T('ps.school.archive_section', { n: archived.length }))}</summary>
+        <p class="hint">${esc(T('ps.school.archive_hint'))}</p>
+        <div class="ps-school-list">${archived.map((school) => schoolRow(school, current)).join('')}</div>
+      </details>`
+    : '';
 
   const createBlock = open
     ? `<p class="hint">${esc(T('ps.school.create_blocked', { school: Schools.label(open) }))}</p>`
@@ -2711,6 +2733,7 @@ function openSchoolsModal() {
     <h2>${T('ps.school.title')}</h2>
     <p class="hint">${T('ps.school.hint')}</p>
     <div class="ps-school-list">${rows}</div>
+    ${archiveBlock}
     <h3>${T('ps.school.new')}</h3>
     ${createBlock}
     <div class="modal-close-row"><button type="button" class="md-btn md-btn-outlined" id="ps-schools-close">${T('ps.app.zakryt')}</button></div>
@@ -2733,6 +2756,25 @@ function openSchoolsModal() {
       const school = list.find((x) => x.id === btn.dataset.schoolReopen);
       if (!confirm(T('ps.school.reopen_confirm', { school: Schools.label(school) }))) return;
       try { await Schools.reopen(school.id); } catch (e) { return alert(e.message); }
+      openSchoolsModal();
+      rerenderCurrentRoute();
+    };
+  });
+  const archiveDetails = $('#ps-school-archive');
+  if (archiveDetails) archiveDetails.ontoggle = () => { psArchiveOpen = archiveDetails.open; };
+  $all('[data-school-archive]', box).forEach((btn) => {
+    btn.onclick = async () => {
+      const school = list.find((x) => x.id === btn.dataset.schoolArchive);
+      if (!confirm(T('ps.school.archive_confirm', { school: Schools.label(school) }))) return;
+      try { await Schools.archive(school.id); } catch (e) { return alert(e.message); }
+      openSchoolsModal();
+      rerenderCurrentRoute();
+    };
+  });
+  $all('[data-school-unarchive]', box).forEach((btn) => {
+    btn.onclick = async () => {
+      const school = list.find((x) => x.id === btn.dataset.schoolUnarchive);
+      try { await Schools.unarchive(school.id); } catch (e) { return alert(e.message); }
       openSchoolsModal();
       rerenderCurrentRoute();
     };
