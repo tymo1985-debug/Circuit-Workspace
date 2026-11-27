@@ -2131,7 +2131,7 @@ async function loadLessonsSeed() {
 
 // Ф6a (20.11.2026): расписание — только чтение (js/modules/schedule.js);
 // своё время у слота — редкое исключение одной школы, хранится отличием.
-const schUi = { classId: null, edit: false };
+const schUi = { classId: null, edit: false, day: null };
 
 function schLocale() { return document.documentElement.lang || 'ru'; }
 
@@ -2226,8 +2226,24 @@ function schApplyNow() {
     const lab = sec.querySelector('.ps-sch-day__state');
     lab.textContent = ds === 'past' ? T('ps.sch.now.day_done_short') : ds === 'today' ? T('ps.sch.today') : '';
     lab.className = 'ps-sch-day__state' + (ds === 'past' ? ' ps-chip' : ds === 'today' ? ' ps-chip ps-chip--accent' : '');
-    sec.querySelector('.ps-sch-day__toggle').hidden = ds !== 'past';
   });
+  $all('.ps-sch-tab').forEach((b) => {
+    const ds = (st.dayStates || {})[b.dataset.day] || '';
+    b.classList.toggle('is-done', ds === 'past');
+    b.classList.toggle('is-today', ds === 'today');
+  });
+}
+
+/** Вкладка дня (узкий экран, 27.11.2026): только переключение видимости, без перерисовки. */
+function schSelectDay(n, focus) {
+  schUi.day = n;
+  $all('.ps-sch-tab').forEach((b) => {
+    const on = Number(b.dataset.day) === n;
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;
+    if (on && focus) b.focus();
+  });
+  $all('.ps-sch-day').forEach((sec) => sec.classList.toggle('is-active', Number(sec.dataset.day) === n));
 }
 
 async function schContext() {
@@ -2286,11 +2302,35 @@ async function renderSchedule() {
   $('#sch-print').onclick = () => schPrint(ctx, cls);
 
   const teacherName = (l) => (cls ? taskTeacherName(cls, l, ctx.assignment) : '') || taskTeacherLabel(l);
+  const media = await schMedia();
+  $('#sch-stub').hidden = PSTasks.PRACTICALS.every((n) => ctx.library.some((t) => t.practical === n));
+
+  // 27.11.2026: широкий экран — сетка «время × дни» (строки выровнены
+  // subgrid'ом), узкий — вкладки дней. Режим выбирает CSS (@container).
+  if (!ctx.days.some((d) => d.day === schUi.day)) {
+    const ds = schNowStatus(ctx.days).dayStates || {};
+    schUi.day = Number(Object.keys(ds).find((k) => ds[k] === 'today')) || 1;
+  }
+  const tabs = $('#sch-tabs');
+  tabs.setAttribute('aria-label', T('ps.sch.days'));
+  tabs.innerHTML = ctx.days.map((d) => {
+    const name = T('ps.task.day_n', { n: d.day }) + (d.date ? ', ' + schDayName(d.date) + ', ' + psDate(d.date) : '');
+    return `<button type="button" role="tab" class="ps-sch-tab" id="sch-tab-${d.day}" data-day="${d.day}" data-ro-allow
+      aria-controls="sch-day-${d.day}" aria-label="${esc(name)}"><b>${d.day}</b>${d.date ? `<small>${esc(schDayName(d.date))}</small>` : ''}</button>`;
+  }).join('');
+  tabs.onclick = (e) => { const b = e.target.closest('.ps-sch-tab'); if (b) schSelectDay(Number(b.dataset.day)); };
+  tabs.onkeydown = (e) => {
+    const n = ctx.days.length;
+    const to = { ArrowRight: schUi.day % n + 1, ArrowLeft: (schUi.day + n - 2) % n + 1, Home: 1, End: n }[e.key];
+    if (to) { e.preventDefault(); schSelectDay(to, true); }
+  };
+
+  const rows = Math.max(...ctx.days.map((d) => d.slots.length)) + 2;
+  $('#sch-grid').style.setProperty('--sch-rows', rows);
   $('#sch-grid').innerHTML = ctx.days.map((d) => `
-    <section class="ps-sch-day" data-day="${d.day}" aria-label="${esc(T('ps.task.day_n', { n: d.day }))}">
+    <section class="ps-sch-day" id="sch-day-${d.day}" data-day="${d.day}" aria-label="${esc(T('ps.task.day_n', { n: d.day }))}">
       <header class="ps-sch-day__head"><b>${d.date ? esc(schDayName(d.date) + ', ' + psDate(d.date)) : esc(T('ps.task.day_n', { n: d.day }))}</b>
         <span class="ps-sch-day__state"></span>
-        <button type="button" class="md-btn md-btn-text ps-sch-day__toggle" data-ro-allow aria-expanded="false" hidden>${esc(T('ps.sch.now.show'))}</button>
         <span class="ps-sch-song">${esc(T('ps.sch.song', { n: d.open }))}</span></header>
       <div class="ps-sch-day__body">
       ${d.slots.map((s) => {
@@ -2305,16 +2345,20 @@ async function renderSchedule() {
           s.changed ? `<span class="ps-chip ps-chip--warn">${esc(T('ps.sch.changed'))}</span>` : ''
         ].join('');
         const tasks = s.practical ? schTasksIn(ctx, cls, s.practical) : null;
-        const taskHtml = !tasks ? '' : tasks.length
+        const taskHtml = tasks && tasks.length
           ? `<ul class="ps-sch-tasks">${tasks.map((t) => `<li>${esc(T('ps.task.short', { n: t.no }))}${t.title ? ' · ' + esc(t.title) : ''}${cls ? ' — ' + esc(t.names.join(' + ') || '—') : ''}${t.teacher ? ' · ' + esc(teacherName(t.teacher)) : ''}</li>`).join('')}</ul>`
-          : `<p class="hint ps-sch-tasks">${esc(T('ps.sch.tasks_stub'))}</p>`;
+          : '';
+        const m = media[s.id];
+        const mediaHtml = !m ? '' : `<details class="ps-sch-media"><summary data-n="${m.count}">${esc(T('ps.sch.media_n', { n: m.count }))}${m.done ? ' ✓' : ''}</summary>${m.html}
+          <label class="checkbox-label"><input type="checkbox" class="lesson-done-cb" data-key="${esc(m.key)}" ${m.done ? 'checked' : ''}> ${T('ps.app.provedeno')}</label></details>`;
         return `<div class="ps-sch-slot${s.practical ? ' ps-sch-slot--practical' : ''}" data-sid="${esc(s.id)}">
           <span class="ps-sch-label">${esc(s.label)}</span>${time}
-          <span class="ps-sch-title">${esc(s.title)}${s.fallback ? ' <small>(ru)</small>' : ''}</span>${tags}${taskHtml}</div>`;
+          <span class="ps-sch-title">${esc(s.title)}${s.fallback ? ' <small>(ru)</small>' : ''}</span>${tags ? `<span class="ps-sch-tags">${tags}</span>` : ''}${taskHtml}${mediaHtml}</div>`;
       }).join('')}
-      <footer class="ps-sch-song">${esc(T('ps.sch.song', { n: d.close }))}</footer>
+      <footer class="ps-sch-song ps-sch-day__foot">${esc(T('ps.sch.song', { n: d.close }))}</footer>
       </div>
     </section>`).join('');
+  schSelectDay(schUi.day);
 
   $all('.sch-t').forEach((inp) => {
     inp.onchange = async () => {
@@ -2330,19 +2374,18 @@ async function renderSchedule() {
     };
   });
   $all('.sch-t-reset').forEach((b) => { b.onclick = async () => { await PSSchedule.resetTime(b.dataset.id); renderSchedule(); }; });
-  $all('.ps-sch-day__toggle').forEach((b) => {
-    b.onclick = () => {
-      const day = b.closest('.ps-sch-day');
-      const open = day.classList.toggle('ps-sch-day--open');
-      b.setAttribute('aria-expanded', String(open));
-      b.textContent = T(open ? 'ps.sch.now.hide' : 'ps.sch.now.show');
+  $all('.lesson-done-cb', $('#sch-grid')).forEach((cb) => {
+    cb.onchange = async () => {
+      await DB.put('lessons', { id: cb.dataset.key, key: cb.dataset.key, done: cb.checked });
+      const sum = cb.closest('details').querySelector('summary');
+      sum.textContent = T('ps.sch.media_n', { n: Number(sum.dataset.n) }) + (cb.checked ? ' ✓' : '');
     };
   });
   schLive.ctx = ctx;
   schApplyNow();
   schLiveStart(schApplyNow);
+  await renderVisualRule();
   applyReadOnly('schedule');
-  await renderLessonCards();
 }
 
 function schPrint(ctx, cls) {
@@ -2376,39 +2419,41 @@ function schPrint(ctx, cls) {
   });
 }
 
-/** Карточки уроков S-255 (видео, чтения) — без изменений с 1.x. */
-async function renderLessonCards() {
+/**
+ * Материалы S-255 (видео, чтения) по слотам расписания (27.11.2026: внутри
+ * урока, а не отдельным списком). Ключ отметки «Проведено» — прежний
+ * `${number}${letter}` хранилища `lessons`. Урок без буквы (18) — у
+ * последней части урока («в конце урока»).
+ * → { [slotId]: { key, done, count, html } }
+ */
+async function schMedia() {
   const seed = await loadLessonsSeed();
-  const stored = await DB.list('lessons');
-  const doneMap = Object.fromEntries(stored.map((l) => [l.key, l.done]));
-
-  const el = $('#lessons-list');
-  el.innerHTML = seed.lessons.map((lesson) => {
+  const doneMap = Object.fromEntries((await DB.list('lessons')).map((l) => [l.key, l.done]));
+  const parts = PSSchedule.TEMPLATE.flatMap((d) => d.slots).filter((s) => s.id);
+  const out = {};
+  seed.lessons.forEach((lesson) => {
     const key = `${lesson.number}${lesson.letter || ''}`;
-    const teacherLabel = lesson.teacher === 'A' ? T('ps.app.prepodavatel_a') : lesson.teacher === 'Б' ? T('ps.ui.prepodavatel_b') : lesson.teacher;
-    let mediaHtml = '';
-    if (lesson.videoBefore) mediaHtml += mediaBlock(T('ps.app.video_do_uroka'), lesson.videoBefore);
-    if (lesson.videoAfterIntro) mediaHtml += mediaBlock(T('ps.app.video_posle_vstupleniya'), lesson.videoAfterIntro);
-    if (lesson.videoBeforeSection) mediaHtml += mediaBlock(T('ps.app.video_pered_razdelom'), lesson.videoBeforeSection);
-    if (lesson.videoAfterSection) mediaHtml += mediaBlock(T('ps.app.video_posle_razdela'), lesson.videoAfterSection);
-    if (lesson.videoAfter) mediaHtml += mediaBlock(T('ps.app.video_v_konce_uroka'), lesson.videoAfter);
-    if (lesson.bibleReadings) {
-      mediaHtml += lesson.bibleReadings.map((r) => mediaBlock(T('ps.app.hudozh_chtenie_biblii'), { title: r.passage, duration: r.duration, cue: r.cue })).join('');
-    }
-    return `
-      <div class="panel lesson-card">
-        <div class="lesson-head">
-          <div class="lesson-number">${T('ps.app.lesson_n', { n: esc(lesson.number) })}${lesson.letter ? esc(lesson.letter) : ''}</div>
-          <div class="lesson-teacher">${esc(teacherLabel)} ${T('ps.app.day_suffix', { n: esc(lesson.day) })}</div>
-          <label class="checkbox-label lesson-done">
-            <input type="checkbox" class="lesson-done-cb" data-key="${esc(key)}" ${doneMap[key] ? 'checked' : ''}> ${T('ps.app.provedeno')}
-          </label>
-        </div>
-        ${lesson.note ? `<p class="hint">${esc(lesson.note)}</p>` : ''}
-        ${lesson.signLanguageNote ? `<p class="hint">${esc(lesson.signLanguageNote)}</p>` : ''}
-        ${mediaHtml || `<p class="hint">${T('ps.app.naglyadnye_materialy_dlya_etogo')}</p>`}
-      </div>`;
-  }).join('') + `
+    const sid = lesson.letter
+      ? lesson.number + (lesson.letter === 'б' ? 'b' : 'a')
+      : (parts.filter((s) => PSSchedule.parseId(s.id).lesson === lesson.number).pop() || {}).id;
+    if (!sid) return;
+    const items = [];
+    if (lesson.videoBefore) items.push(mediaBlock(T('ps.app.video_do_uroka'), lesson.videoBefore));
+    if (lesson.videoAfterIntro) items.push(mediaBlock(T('ps.app.video_posle_vstupleniya'), lesson.videoAfterIntro));
+    if (lesson.videoBeforeSection) items.push(mediaBlock(T('ps.app.video_pered_razdelom'), lesson.videoBeforeSection));
+    if (lesson.videoAfterSection) items.push(mediaBlock(T('ps.app.video_posle_razdela'), lesson.videoAfterSection));
+    if (lesson.videoAfter) items.push(mediaBlock(T('ps.app.video_v_konce_uroka'), lesson.videoAfter));
+    (lesson.bibleReadings || []).forEach((r) => items.push(mediaBlock(T('ps.app.hudozh_chtenie_biblii'), { title: r.passage, duration: r.duration, cue: r.cue })));
+    const notes = [lesson.note, lesson.signLanguageNote].filter(Boolean).map((n) => `<p class="hint">${esc(n)}</p>`).join('');
+    out[sid] = { key, done: !!doneMap[key], count: items.length, html: notes + (items.join('') || `<p class="hint">${T('ps.app.naglyadnye_materialy_dlya_etogo')}</p>`) };
+  });
+  return out;
+}
+
+/** Правило по наглядным пособиям — под расписанием. */
+async function renderVisualRule() {
+  const seed = await loadLessonsSeed();
+  $('#lessons-list').innerHTML = `
     <div class="panel">
       <h3>${T('ps.app.pravilo_po_naglyadnym_posobiyam')}</h3>
       <ul class="fact-list">
@@ -2417,12 +2462,6 @@ async function renderLessonCards() {
         <li>${T('ps.app.markernye_doski_razresheny')}</li>
       </ul>
     </div>`;
-
-  $all('.lesson-done-cb', el).forEach((cb) => {
-    cb.onchange = async () => {
-      await DB.put('lessons', { id: cb.dataset.key, key: cb.dataset.key, done: cb.checked });
-    };
-  });
 }
 
 function mediaBlock(label, media) {
