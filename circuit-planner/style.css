@@ -757,7 +757,13 @@ body[data-module] .bottom-nav-btn .label { font-size: 11px; }
 .side-back-btn:hover{background:color-mix(in srgb, var(--md-primary) 8%, transparent)}
 .calendar-details-card.is-overview #calendarSideMeta{display:none}
 #calendarSideCountdown{display:flex;flex-wrap:wrap;gap:6px;font-weight:400}
-.ov-root{display:grid;gap:12px}
+/* Ширина карточек = ширина колонки (27.11.2026): без явной дорожки неявная
+   auto-колонка сетки растягивалась по самому широкому содержимому (плашка
+   «Пора отправить письмо · через N дней» с nowrap), все карточки вылезали за
+   фон, и колонка ездила влево-вправо. */
+.ov-root{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.ov-task-body .ov-chip{white-space:normal;max-width:100%}
+@media (min-width:1181px){#calendarLayout>.calendar-side{overflow-x:hidden !important}}
 .ov-date{margin:0;color:var(--md-on-surface-variant);font-size:12px}
 .ov-date-solo{margin-top:-4px}
 .ov-card{display:flex;flex-direction:column;gap:8px;width:100%;box-sizing:border-box;padding:14px;border:1px solid var(--md-outline-variant);border-radius:16px;background:var(--md-surface-container-lowest);color:var(--md-on-surface);text-align:left;font:inherit}
