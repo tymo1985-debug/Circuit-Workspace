@@ -233,6 +233,15 @@ const LEGACY = {
     try { await q.Schools.purge(a); } catch (e) { e7 = e.message; }
     ok('удалить навсегда не из корзины — отказ', e7 && e7.includes('not_trashed'));
     await q.Schools.trash(a);
+    const cnt = await q.DB.countSchool(a);
+    const nA = (await q.DB.inSchool(a).list('students')).length;
+    ok('countSchool считает записи школы', nA > 0 && cnt.students === nA, JSON.stringify(cnt) + ' / ' + nA);
+    const one = await q.DB.exportSchool(a);
+    ok('копия школы: только её записи и реестр', one._kind === 'school' && one._school.id === a
+      && one.students.length === nA && one.meta.every((m) => String(m.key).startsWith(a + '|')));
+    e7 = null;
+    try { await q.DB.importAll(one); } catch (e) { e7 = e.message; }
+    ok('копию одной школы importAll не принимает', e7 && e7.includes('school_copy_not_backup') && q.DB.schools().some((s) => s.id === b));
     const dump7 = await q.DB.exportAll();
     ok('копия хранит отметки реестра', dump7.meta.find((m) => m.key === 'schools').value.some((s) => s.id === a && s.trashedAt && s.archivedAt));
     ok('до срока корзина не чистится', (await q.Schools.purgeExpired(new Date())) === 0);

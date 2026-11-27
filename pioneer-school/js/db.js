@@ -409,6 +409,32 @@ const DB = {
     return true;
   },
 
+  // Копия ОДНОЙ школы перед удалением (Ф3, 27.11.2026): её записи во всех
+  // хранилищах и её meta (ключи как в базе), запись реестра — в `_school`.
+  // Это не резервная копия базы: importAll такую копию не принимает, иначе
+  // восстановление стёрло бы все остальные школы.
+  async exportSchool(schoolId) {
+    const school = scope.schools.find((s) => s.id === schoolId);
+    if (!school) throw new Error('unknown school: ' + schoolId);
+    const db = await openDB();
+    const rt = db.transaction(STORES, 'readonly');
+    const rows = await Promise.all(STORES.map((name) => reqP(rt.objectStore(name).getAll(schoolRange(schoolId)))));
+    const dump = { _kind: 'school', _school: { ...school }, _exportedAt: new Date().toISOString(), _version: DB_VERSION, _scoped: 1 };
+    STORES.forEach((name, i) => { dump[name] = rows[i] || []; });
+    return dump;
+  },
+
+  // Сколько данных у школы — для подтверждения удаления.
+  async countSchool(schoolId) {
+    const db = await openDB();
+    const names = ['students', 'classes', 'registrations', 'documents'];
+    const rt = db.transaction(names, 'readonly');
+    const counts = await Promise.all(names.map((name) => reqP(rt.objectStore(name).count(schoolRange(schoolId)))));
+    const out = {};
+    names.forEach((name, i) => { out[name] = counts[i] || 0; });
+    return out;
+  },
+
   // Полный экспорт всей базы в один JSON-объект (резервная копия): ВСЕ школы,
   // ключи как в базе (с префиксом школы), реестр школ — в meta.
   async exportAll() {
@@ -433,6 +459,7 @@ const DB = {
     if (!dump || typeof dump !== 'object' || Array.isArray(dump)) {
       throw new Error(T('ps.db.fayl_ne_pohozh_na'));
     }
+    if (dump._kind === 'school') throw new Error(T('ps.db.school_copy_not_backup'));
     const known = STORES.filter((s) => Array.isArray(dump[s]));
     if (!known.length) {
       throw new Error(T('ps.db.v_fayle_net_ni'));

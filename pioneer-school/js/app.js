@@ -2584,18 +2584,21 @@ async function renderSignLanguage() {
 }
 
 // ---------- BACKUP ----------
+function downloadJson(data, filename) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 function initBackup() {
   $('#export-backup-btn').onclick = async () => {
-    const dump = await DB.exportAll();
-    const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `pioneer-school-backup-${DateUtils.todayIso()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadJson(await DB.exportAll(), `pioneer-school-backup-${DateUtils.todayIso()}.json`);
   };
 
   $('#import-backup-input').onchange = async (e) => {
@@ -2689,6 +2692,7 @@ function schoolRow(school, current) {
   if (Schools.canReopen(school)) actions.push(`<button type="button" class="md-btn md-btn-text" data-school-reopen="${esc(school.id)}">${T('ps.school.reopen')}</button>`);
   if (Schools.canArchive(school)) actions.push(`<button type="button" class="md-btn md-btn-text" data-school-archive="${esc(school.id)}">${T('ps.school.archive')}</button>`);
   if (Schools.canUnarchive(school)) actions.push(`<button type="button" class="md-btn md-btn-text" data-school-unarchive="${esc(school.id)}">${T('ps.school.unarchive')}</button>`);
+  if (Schools.canTrash(school)) actions.push(`<button type="button" class="md-btn md-btn-text ps-btn-danger-text" data-school-trash="${esc(school.id)}">${T('ps.school.delete')}</button>`);
   const lang = school.completed
     ? `<span class="hint">${esc(T('ps.school.language'))}: ${esc(Students.languageName(school.language))}</span>`
     : `<label class="ps-school-lang">${esc(T('ps.school.language'))} <select data-school-lang="${esc(school.id)}">${schoolLanguageOptions(school.language)}</select></label>`;
@@ -2703,7 +2707,57 @@ function schoolRow(school, current) {
     </div>`;
 }
 
+function trashRow(school) {
+  const date = Schools.purgeDate(school);
+  return `<div class="ps-school-row">
+      <div class="ps-school-row__main">
+        <b>${esc(Schools.label(school))} · ${esc(school.year)}</b>
+        <span class="ps-status ps-status--wontCome">${esc(Schools.stateLabel(school))}</span>
+        <span class="hint">${esc(T('ps.school.trash_until', { date: date ? DateUtils.formatRu(date.toISOString()) : '—' }))}</span>
+      </div>
+      <div class="ps-school-row__side"><span class="btn-row">
+        <button type="button" class="md-btn md-btn-text" data-school-restore="${esc(school.id)}">${T('ps.school.trash_restore')}</button>
+        <button type="button" class="md-btn md-btn-text ps-btn-danger-text" data-school-purge="${esc(school.id)}">${T('ps.school.trash_purge')}</button>
+      </span></div>
+    </div>`;
+}
+
+// Подтверждение удаления (Ф3): цифры, копия школы в JSON, срок корзины.
+async function openTrashConfirm(school) {
+  const c = await DB.countSchool(school.id);
+  const date = DateUtils.formatRu(new Date(Date.now() + Schools.TRASH_DAYS * 86400000).toISOString());
+  openModal(`
+    <h2>${esc(T('ps.school.delete_title', { school: Schools.label(school) + ' · ' + school.year }))}</h2>
+    <ul class="ps-delete-counts">
+      <li>${esc(T('ps.school.count_students', { n: c.students }))}</li>
+      <li>${esc(T('ps.school.count_classes', { n: c.classes }))}</li>
+      <li>${esc(T('ps.school.count_registrations', { n: c.registrations }))}</li>
+      <li>${esc(T('ps.school.count_documents', { n: c.documents }))}</li>
+    </ul>
+    <p>${esc(T('ps.school.delete_trash_note', { days: Schools.TRASH_DAYS, date }))}</p>
+    <p class="hint">${esc(T('ps.school.delete_export_hint'))}</p>
+    <div class="btn-row">
+      <button type="button" class="md-btn md-btn-outlined" id="ps-trash-export">${T('ps.school.export_json')}</button>
+    </div>
+    <div class="modal-close-row btn-row">
+      <button type="button" class="md-btn md-btn-text" id="ps-trash-cancel">${T('ps.app.otmena')}</button>
+      <button type="button" class="md-btn md-btn-danger" id="ps-trash-ok">${T('ps.school.delete')}</button>
+    </div>
+  `);
+  $('#ps-trash-export').onclick = async () => {
+    downloadJson(await DB.exportSchool(school.id), `pioneer-school-${school.year}-${school.number}-${DateUtils.todayIso()}.json`);
+  };
+  $('#ps-trash-cancel').onclick = openSchoolsModal;
+  $('#ps-trash-ok').onclick = async () => {
+    try { await Schools.trash(school.id); } catch (e) { return alert(e.message); }
+    psTrashOpen = true;
+    openSchoolsModal();
+    rerenderCurrentRoute();
+  };
+}
+
 let psArchiveOpen = false;
+let psTrashOpen = false;
 
 function openSchoolsModal() {
   const list = Schools.list();
@@ -2720,6 +2774,14 @@ function openSchoolsModal() {
         <div class="ps-school-list">${archived.map((school) => schoolRow(school, current)).join('')}</div>
       </details>`
     : '';
+  const trashed = Schools.trashed().slice().reverse();
+  const trashBlock = trashed.length
+    ? `<details class="ps-school-archive" id="ps-school-trash"${psTrashOpen ? ' open' : ''}>
+        <summary>${esc(T('ps.school.trash_section', { n: trashed.length }))}</summary>
+        <p class="hint">${esc(T('ps.school.trash_hint', { days: Schools.TRASH_DAYS }))}</p>
+        <div class="ps-school-list">${trashed.map(trashRow).join('')}</div>
+      </details>`
+    : '';
 
   const createBlock = open
     ? `<p class="hint">${esc(T('ps.school.create_blocked', { school: Schools.label(open) }))}</p>`
@@ -2734,6 +2796,7 @@ function openSchoolsModal() {
     <p class="hint">${T('ps.school.hint')}</p>
     <div class="ps-school-list">${rows}</div>
     ${archiveBlock}
+    ${trashBlock}
     <h3>${T('ps.school.new')}</h3>
     ${createBlock}
     <div class="modal-close-row"><button type="button" class="md-btn md-btn-outlined" id="ps-schools-close">${T('ps.app.zakryt')}</button></div>
@@ -2779,6 +2842,28 @@ function openSchoolsModal() {
       rerenderCurrentRoute();
     };
   });
+  const trashDetails = $('#ps-school-trash');
+  if (trashDetails) trashDetails.ontoggle = () => { psTrashOpen = trashDetails.open; };
+  $all('[data-school-trash]', box).forEach((btn) => {
+    btn.onclick = () => openTrashConfirm(Schools.archived().find((x) => x.id === btn.dataset.schoolTrash));
+  });
+  $all('[data-school-restore]', box).forEach((btn) => {
+    btn.onclick = async () => {
+      try { await Schools.restoreFromTrash(btn.dataset.schoolRestore); } catch (e) { return alert(e.message); }
+      psArchiveOpen = true;
+      openSchoolsModal();
+      rerenderCurrentRoute();
+    };
+  });
+  $all('[data-school-purge]', box).forEach((btn) => {
+    btn.onclick = async () => {
+      const school = Schools.trashed().find((x) => x.id === btn.dataset.schoolPurge);
+      if (!school || !confirm(T('ps.school.purge_confirm', { school: Schools.label(school) + ' · ' + school.year }))) return;
+      try { await Schools.purge(school.id); } catch (e) { return alert(e.message); }
+      openSchoolsModal();
+      rerenderCurrentRoute();
+    };
+  });
   $all('[data-school-lang]', box).forEach((sel) => {
     sel.onchange = async () => {
       try { await Schools.setLanguage(sel.dataset.schoolLang, sel.value); } catch (e) { return alert(e.message); }
@@ -2800,6 +2885,12 @@ function openSchoolsModal() {
 
 async function initSchools() {
   await DB.ready();
+  // Корзина: школы, пролежавшие TRASH_DAYS, удаляются навсегда при запуске
+  // (срок назван в подтверждении удаления). Сбой не мешает работе модуля.
+  try {
+    const purged = await Schools.purgeExpired();
+    if (purged) console.info('pioneer-school: удалено из корзины школ —', purged);
+  } catch (error) { console.warn('pioneer-school: очистка корзины не удалась', error); }
   if (typeof CWDirectory !== 'undefined') {
     // Справочник собраний — общий слой; без него карточка честно работает
     // с названием текстом (CWDirectory.ready остаётся false).

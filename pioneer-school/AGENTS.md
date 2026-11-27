@@ -59,6 +59,9 @@
   удаление старой школы его не ломает.
 - Экран (Ф2): «Школы…» — рабочие школы списком, архив — `<details>`
   `#ps-school-archive` (строки — `schoolRow`); переключатель — архив группой.
+- Удаление (Ф3): только из архива через окно с цифрами (`DB.countSchool`)
+  и копией `DB.exportSchool` (`_kind: 'school'` — `importAll` её отклоняет);
+  `Schools.purgeExpired()` — при старте в `initSchools`.
 - `anonymizedAt` зарезервирован под Ф4. Проверка — `check-pioneer-schools.mjs` §7.
 
 ## Формуляр (Ф2, 14.11.2026) — инварианты
