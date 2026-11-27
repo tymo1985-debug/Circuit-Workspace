@@ -57,7 +57,9 @@ const SCOPE_SEP = '|';
 const SCOPED_STORES = STORES.filter((name) => name !== 'meta');
 // Ф6: библиотека 18 заданий, таблица уроков и шаблон плана — общие для всех школ.
 const GLOBAL_META = ['schools', 'currentSchoolId', 'studentColumns', 'studentExportColumns',
-  'taskLibrary', 'lessonTable', 'schoolPlanTemplate'];
+  'taskLibrary', 'lessonTable', 'schoolPlanTemplate',
+  // Ф4: реестр обезличенных школ (копия — в localStorage, см. «ОБЕЗЛИЧИВАНИЕ»).
+  'anonymizedSchools'];
 const scope = { schools: [], currentId: null };
 
 function isGlobalMeta(key) { return GLOBAL_META.includes(key); }
@@ -191,6 +193,102 @@ async function ensureSchools(db) {
 
   scope.schools = schools;
   scope.currentId = currentId;
+  await reapplyAnonymization(db);
+}
+
+/* ---------- ОБЕЗЛИЧИВАНИЕ (Ф4, 27.11.2026) ----------
+
+   Что стирается и что остаётся — js/modules/anonymize.js (чистые функции).
+   Здесь — одна транзакция записи: пионеры школы, её анкеты, ручные строки
+   S-253, причины в отметках о прошлых приглашениях в ДРУГИХ школах (они тоже
+   могут быть завершены — запись мимо PS_READONLY намеренно), реестр.
+
+   ПОВТОР ПОСЛЕ ВОССТАНОВЛЕНИЯ. Копия, снятая до обезличивания, вернула бы
+   личные данные. Поэтому реестр обезличенных хранится дважды: в GLOBAL_META
+   (уезжает в копии) и в localStorage (копия его не переписывает: у модуля
+   `local: []` в shared/backup.js). При каждом открытии базы ensureSchools
+   обезличивает заново школу из реестра, у которой нет отметки anonymizedAt.
+   Ограничение: на НОВОМ устройстве localStorage пуст — старая копия там
+   вернёт данные школ, обезличенных после её снятия. */
+const ANON_LS_KEY = 'pioneer-school:anonymizedSchools';
+
+function readAnonLedgerLocal() {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(ANON_LS_KEY) : null;
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter((x) => x && x.id) : [];
+  } catch (e) { return []; }
+}
+function writeAnonLedgerLocal(list) {
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(ANON_LS_KEY, JSON.stringify(list)); } catch (e) { /* приватный режим */ }
+}
+function mergeLedger(...lists) {
+  const byId = {};
+  lists.forEach((list) => (Array.isArray(list) ? list : []).forEach((x) => {
+    if (x && x.id && !byId[x.id]) byId[x.id] = { id: x.id, at: x.at || '' };
+  }));
+  return Object.values(byId);
+}
+
+async function anonymizeIn(db, schoolId, at) {
+  const A = typeof PSAnonymize !== 'undefined' ? PSAnonymize : null;
+  if (!A) throw new Error('PSAnonymize not loaded');
+  const rt = db.transaction(['meta', 'students', 'registrations'], 'readonly');
+  const meta = rt.objectStore('meta');
+  const [schoolsRec, ledgerRec, columnsRec, s253Rec, students, regs] = await Promise.all([
+    reqP(meta.get('schools')),
+    reqP(meta.get('anonymizedSchools')),
+    reqP(meta.get('studentColumns')),
+    reqP(meta.get(physicalKey(schoolId, 'afterSchool_s253'))),
+    reqP(rt.objectStore('students').getAll()),
+    reqP(rt.objectStore('registrations').getAll(schoolRange(schoolId)))
+  ]);
+  const schools = (schoolsRec && Array.isArray(schoolsRec.value) ? schoolsRec.value : []).map((x) => ({ ...x }));
+  const school = schools.find((x) => x.id === schoolId);
+  if (!school) throw new Error('unknown school: ' + schoolId);
+  const columns = columnsRec ? columnsRec.value : null;
+  const prefix = schoolId + SCOPE_SEP;
+  const own = A.order((students || []).filter((r) => String(r.id).startsWith(prefix)));
+  const others = (students || []).filter((r) => !String(r.id).startsWith(prefix)
+    && Array.isArray(r.previousInvites) && r.previousInvites.some((p) => p && p.schoolId === schoolId && p.reason));
+  const name = (n) => T('ps.pioneer.anon_name', { n });
+  const manualName = (n) => T('ps.pioneer.anon_manual', { n });
+  const ledger = mergeLedger(ledgerRec ? ledgerRec.value : [], readAnonLedgerLocal(), [{ id: schoolId, at }]);
+  school.anonymizedAt = school.anonymizedAt || at;
+  const now = new Date().toISOString();
+
+  const wt = db.transaction(['meta', 'students', 'registrations'], 'readwrite');
+  own.forEach((r, i) => wt.objectStore('students').put(A.student(r, name(i + 1), columns)));
+  others.forEach((r) => wt.objectStore('students').put({ ...r, previousInvites: A.dropReasons(r.previousInvites, schoolId) }));
+  (regs || []).forEach((r) => wt.objectStore('registrations').put(A.registration(r)));
+  if (s253Rec) wt.objectStore('meta').put({ ...s253Rec, value: A.s253(s253Rec.value, manualName), updatedAt: now });
+  wt.objectStore('meta').put({ key: 'schools', value: schools, updatedAt: now });
+  wt.objectStore('meta').put({ key: 'anonymizedSchools', value: ledger, updatedAt: now });
+  await txDone(wt);
+  writeAnonLedgerLocal(ledger);
+  scope.schools = schools.slice().sort(schoolOrder);
+  return { students: own.length, registrations: (regs || []).length, otherSchools: others.length };
+}
+
+// Повтор после восстановления: школа в реестре обезличенных, но без отметки.
+async function reapplyAnonymization(db) {
+  if (typeof PSAnonymize === 'undefined') return; // анкета register.html — без модуля
+  const rec = await reqP(db.transaction('meta', 'readonly').objectStore('meta').get('anonymizedSchools'));
+  const ledger = mergeLedger(rec ? rec.value : [], readAnonLedgerLocal());
+  if (!ledger.length) return;
+  for (const entry of ledger) {
+    const school = scope.schools.find((x) => x.id === entry.id);
+    if (school && !school.anonymizedAt) await anonymizeIn(db, entry.id, entry.at || new Date().toISOString());
+  }
+  // Реестр в базе после старой копии мог потерять записи — вернуть их.
+  const fresh = await reqP(db.transaction('meta', 'readonly').objectStore('meta').get('anonymizedSchools'));
+  const stored = fresh && Array.isArray(fresh.value) ? fresh.value : [];
+  if (stored.length < ledger.length) {
+    const wt = db.transaction('meta', 'readwrite');
+    wt.objectStore('meta').put({ key: 'anonymizedSchools', value: mergeLedger(stored, ledger), updatedAt: new Date().toISOString() });
+    await txDone(wt);
+  }
+  writeAnonLedgerLocal(mergeLedger(stored, ledger));
 }
 
 let dbPromise = null;
@@ -422,6 +520,12 @@ const DB = {
     const dump = { _kind: 'school', _school: { ...school }, _exportedAt: new Date().toISOString(), _version: DB_VERSION, _scoped: 1 };
     STORES.forEach((name, i) => { dump[name] = rows[i] || []; });
     return dump;
+  },
+
+  // Обезличить школу (Ф4). Кого можно — решает Schools (только архивную).
+  async anonymizeSchool(schoolId) {
+    const db = await openDB();
+    return anonymizeIn(db, schoolId, new Date().toISOString());
   },
 
   // Сколько данных у школы — для подтверждения удаления.

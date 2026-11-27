@@ -17,7 +17,8 @@
 //   - В корзину — только архивная (удаление только из архива). Из корзины
 //     возвращается в архив. Через TRASH_DAYS удаляется навсегда (purgeExpired).
 //   - Школа в корзине не выбирается и не видна в списках (list()).
-//   - Обезличивание — только архивной, только вручную (Ф4).
+//   - Обезличивание — только архивной, только вручную, необратимо (Ф4):
+//     anonymize → DB.anonymizeSchool, правила стирания — js/modules/anonymize.js.
 
 const Schools = {
   TRASH_DAYS: 30,
@@ -155,6 +156,15 @@ const Schools = {
   },
   restoreFromTrash(schoolId) {
     return this._mark(schoolId, this.canRestoreFromTrash, { trashedAt: null }, 'ps.school.err.not_trashed');
+  },
+
+  canAnonymize(school) { return !!(school && school.archivedAt && !school.trashedAt && !school.anonymizedAt); },
+
+  // Обезличить — только архивную, только вручную (решение Алекса). Необратимо.
+  async anonymize(schoolId) {
+    const school = DB.schools().find((s) => s.id === schoolId);
+    if (!this.canAnonymize(school)) throw new Error(T('ps.school.err.anonymize_archived'));
+    return DB.anonymizeSchool(schoolId);
   },
 
   // Дата окончательного удаления школы из корзины (или null).

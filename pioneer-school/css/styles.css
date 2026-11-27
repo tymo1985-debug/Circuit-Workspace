@@ -545,6 +545,7 @@ input[type=text], input[type=number], input[type=date], select, textarea {
 .ps-school-archive .ps-school-list { margin-top: 8px; }
 .ps-btn-danger-text { color: var(--md-error); }
 .ps-delete-counts { margin: 8px 0 12px; padding-left: 20px; }
+.ps-anon-warning { color: var(--md-error); font-weight: 500; }
 .ps-status--letterSent { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .ps-reason { display: block; font-size: 12px; color: var(--md-on-surface-variant); margin-top: 2px; }
 .ps-chip {

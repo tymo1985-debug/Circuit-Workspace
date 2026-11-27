@@ -2692,6 +2692,7 @@ function schoolRow(school, current) {
   if (Schools.canReopen(school)) actions.push(`<button type="button" class="md-btn md-btn-text" data-school-reopen="${esc(school.id)}">${T('ps.school.reopen')}</button>`);
   if (Schools.canArchive(school)) actions.push(`<button type="button" class="md-btn md-btn-text" data-school-archive="${esc(school.id)}">${T('ps.school.archive')}</button>`);
   if (Schools.canUnarchive(school)) actions.push(`<button type="button" class="md-btn md-btn-text" data-school-unarchive="${esc(school.id)}">${T('ps.school.unarchive')}</button>`);
+  if (Schools.canAnonymize(school)) actions.push(`<button type="button" class="md-btn md-btn-text ps-btn-danger-text" data-school-anonymize="${esc(school.id)}">${T('ps.school.anonymize')}</button>`);
   if (Schools.canTrash(school)) actions.push(`<button type="button" class="md-btn md-btn-text ps-btn-danger-text" data-school-trash="${esc(school.id)}">${T('ps.school.delete')}</button>`);
   const lang = school.completed
     ? `<span class="hint">${esc(T('ps.school.language'))}: ${esc(Students.languageName(school.language))}</span>`
@@ -2702,6 +2703,7 @@ function schoolRow(school, current) {
         <b>${esc(Schools.label(school))} · ${esc(school.year)}</b>
         <span class="ps-status ${stateClass}">${esc(Schools.stateLabel(school))}</span>
         ${isCurrent ? `<span class="hint">${esc(T('ps.school.current'))}</span>` : ''}
+        ${Schools.isAnonymized(school) ? `<span class="hint">${esc(T('ps.school.anonymized_on', { date: DateUtils.formatRu(school.anonymizedAt) }))}</span>` : ''}
       </div>
       <div class="ps-school-row__side">${lang}<span class="btn-row">${actions.join('')}</span></div>
     </div>`;
@@ -2751,6 +2753,34 @@ async function openTrashConfirm(school) {
   $('#ps-trash-ok').onclick = async () => {
     try { await Schools.trash(school.id); } catch (e) { return alert(e.message); }
     psTrashOpen = true;
+    openSchoolsModal();
+    rerenderCurrentRoute();
+  };
+}
+
+// Подтверждение обезличивания (Ф4): цифры, что стирается и что остаётся.
+async function openAnonymizeConfirm(school) {
+  const c = await DB.countSchool(school.id);
+  openModal(`
+    <h2>${esc(T('ps.school.anonymize_title', { school: Schools.label(school) + ' · ' + school.year }))}</h2>
+    <ul class="ps-delete-counts">
+      <li>${esc(T('ps.school.count_students', { n: c.students }))}</li>
+      <li>${esc(T('ps.school.count_registrations', { n: c.registrations }))}</li>
+    </ul>
+    <p><b>${esc(T('ps.school.anonymize_removed_h'))}</b> ${esc(T('ps.school.anonymize_removed'))}</p>
+    <p><b>${esc(T('ps.school.anonymize_kept_h'))}</b> ${esc(T('ps.school.anonymize_kept'))}</p>
+    <p class="ps-anon-warning">${esc(T('ps.school.anonymize_irreversible'))}</p>
+    <div class="modal-close-row btn-row">
+      <button type="button" class="md-btn md-btn-text" id="ps-anon-cancel">${T('ps.app.otmena')}</button>
+      <button type="button" class="md-btn md-btn-danger" id="ps-anon-ok">${T('ps.school.anonymize')}</button>
+    </div>
+  `);
+  $('#ps-anon-cancel').onclick = openSchoolsModal;
+  $('#ps-anon-ok').onclick = async () => {
+    const btn = $('#ps-anon-ok');
+    btn.disabled = true;
+    try { await Schools.anonymize(school.id); } catch (e) { btn.disabled = false; return alert(e.message); }
+    psArchiveOpen = true;
     openSchoolsModal();
     rerenderCurrentRoute();
   };
@@ -2846,6 +2876,9 @@ function openSchoolsModal() {
   if (trashDetails) trashDetails.ontoggle = () => { psTrashOpen = trashDetails.open; };
   $all('[data-school-trash]', box).forEach((btn) => {
     btn.onclick = () => openTrashConfirm(Schools.archived().find((x) => x.id === btn.dataset.schoolTrash));
+  });
+  $all('[data-school-anonymize]', box).forEach((btn) => {
+    btn.onclick = () => openAnonymizeConfirm(Schools.archived().find((x) => x.id === btn.dataset.schoolAnonymize));
   });
   $all('[data-school-restore]', box).forEach((btn) => {
     btn.onclick = async () => {

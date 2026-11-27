@@ -18,18 +18,20 @@ import { dirname, join } from 'node:path';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const idb = new IDBFactory();
 let fails = 0;
+const LS = new Map();
+const localStorage = { getItem: (k) => (LS.has(k) ? LS.get(k) : null), setItem: (k, v) => LS.set(k, String(v)), removeItem: (k) => LS.delete(k) };
 const ok = (name, cond, extra) => { console.log((cond ? '  ✓ ' : '  ✗ ') + name + (cond ? '' : ' — ' + (extra || ''))); if (!cond) fails++; };
 
 function page() {
   const ctx = {
-    indexedDB: idb, IDBKeyRange, console, Intl, Date, Math, JSON, Promise, Error, setTimeout,
+    indexedDB: idb, IDBKeyRange, localStorage, console, Intl, Date, Math, JSON, Promise, Error, setTimeout,
     T: (k, v) => k + (v ? JSON.stringify(v) : ''),
     PSDocLang: { get: () => 'ru' },
     CWI18n: { lang: 'ru' },
   };
   ctx.window = ctx; ctx.self = ctx;
   vm.createContext(ctx);
-  for (const f of ['js/db.js', 'js/modules/history.js', 'js/modules/students.js', 'js/modules/schools.js']) {
+  for (const f of ['js/db.js', 'js/modules/history.js', 'js/modules/students.js', 'js/modules/schools.js', 'js/modules/anonymize.js']) {
     vm.runInContext(readFileSync(join(ROOT, 'pioneer-school', f), 'utf8'), ctx, { filename: f });
   }
   return ctx;
@@ -260,6 +262,63 @@ const LEGACY = {
     ok('всё в корзине → новая рабочая школа', cur && cur.id !== b && !cur.completed && !cur.trashedAt);
     await q.DB.importAll(dump7);
     ok('восстановление копии возвращает корзину как есть', q.Schools.trashed().some((s) => s.id === a));
+  }
+
+  console.log('8. Обезличивание (Ф4, 27.11.2026)');
+  {
+    let q = page();
+    await q.DB.ready();
+    const A = q.DB.currentSchool().id;
+    await q.DB.put('students', { id: 'p1', values: { lastName: 'Иванов', firstName: 'Иван', phone: '+420', email: 'i@x', address: 'Praha', notes: 'секрет', congregation: 'Прага-Север', textbookFormat: 'print', custom1: 'текст' },
+      origin: 'branchList', status: 'wontCome', statusReason: 'болезнь', gender: 'brother', relations: [], textbookLanguages: ['ru'], previousInvites: [{ schoolId: 'old', number: 1, year: 2025, status: 'wontCome', reason: 'работа' }],
+      history: [{ at: '2026-01-01', type: 'status', from: 'invited', to: 'wontCome', reason: 'болезнь' }] });
+    await q.DB.put('students', { id: 'p2', values: { lastName: 'Анна', firstName: 'Б', phone: '1' }, origin: 'branchList', status: 'attended', previousInvites: [], history: [] });
+    await q.DB.put('registrations', { id: 'r1', studentId: 'p1', lastName: 'Иванов', firstName: 'Иван', phone: '+420', email: 'i@x', address: 'Praha', attending: 'no', attendReason: 'болезнь', specialNeeds: 'x', languages: ['ru'], format: ['print'], submittedAt: '2026-01-01' });
+    await q.DB.setMeta('afterSchool_s253', { notAttendedFromList: [{ name: 'Петров', congregation: 'Брно', reason: 'семья' }], attendedNotOnList: [{ name: 'Сидоров', congregation: 'Вена' }], hidden: [], submitted: true });
+    await q.Schools.complete(A);
+    const B = (await q.Schools.create({ language: 'ru' })).id;
+    await q.Students.reinvite(A, 'p1', B);
+    const nA8 = (await q.DB.inSchool(A).list('students')).length;
+    const beforeDump = await q.DB.exportAll();
+    let e8 = null;
+    try { await q.Schools.anonymize(A); } catch (e) { e8 = e.message; }
+    ok('не из архива — отказ', e8 && e8.includes('anonymize_archived'));
+    await q.Schools.archive(A);
+    const res = await q.Schools.anonymize(A);
+    ok('итог: пионеры, анкеты, другие школы', res.students === nA8 && res.registrations === 1 && res.otherSchools === 1, JSON.stringify(res));
+    const sA = q.DB.inSchool(A);
+    const a1 = (await sA.list('students')).find((x) => x.id === 'p1');
+    const a2 = (await sA.list('students')).find((x) => x.id === 'p2');
+    const num = (v) => Number((String(v).match(/"n":(\d+)/) || [])[1]);
+    ok('ФИО → «Пионер №N» по алфавиту', a1.values.lastName.includes('anon_name') && num(a2.values.lastName) < num(a1.values.lastName) && a1.values.firstName === '', a1.values.lastName + ' / ' + a2.values.lastName);
+    ok('контакты и текст стёрты', !('phone' in a1.values) && !('email' in a1.values) && !('address' in a1.values) && !('notes' in a1.values) && !('custom1' in a1.values));
+    ok('статистика осталась', a1.values.congregation === 'Прага-Север' && a1.values.textbookFormat === 'print' && a1.status === 'wontCome' && a1.gender === 'brother');
+    ok('причины стёрты: карточка, история, прошлые приглашения', a1.statusReason === '' && a1.history[0].reason === '' && a1.previousInvites[0].reason === '');
+    const r1 = (await sA.list('registrations'))[0];
+    ok('анкета: только выбор из списка', !r1.lastName && !r1.phone && !r1.attendReason && !r1.specialNeeds && r1.attending === 'no' && r1.languages[0] === 'ru');
+    const s253 = await sA.getMeta('afterSchool_s253');
+    ok('S-253: имена ручных строк и причины', s253.notAttendedFromList[0].name.includes('anon_manual') && s253.notAttendedFromList[0].reason === '' && s253.attendedNotOnList[0].congregation === 'Вена' && s253.submitted === true);
+    const b1 = (await q.DB.inSchool(B).list('students'))[0];
+    ok('другая школа: причина в отметке стёрта, имя её пионера цело', b1.previousInvites.find((p) => p.schoolId === A).reason === '' && b1.values.lastName === 'Иванов');
+    ok('отметка в реестре и оба реестра обезличенных', !!q.DB.schools().find((x) => x.id === A).anonymizedAt
+      && (await q.DB.getMeta('anonymizedSchools')).some((x) => x.id === A) && JSON.parse(LS.get('pioneer-school:anonymizedSchools')).some((x) => x.id === A));
+    e8 = null;
+    try { await q.Schools.anonymize(A); } catch (e) { e8 = e.message; }
+    ok('повторно — отказ', !!e8);
+    await q.DB.importAll(JSON.parse(JSON.stringify(beforeDump)));
+    const back = (await q.DB.inSchool(A).list('students')).find((x) => x.id === 'p1');
+    ok('старая копия модуля → обезличено снова', back.values.lastName.includes('anon_name') && !back.values.phone && !!q.DB.schools().find((x) => x.id === A).anonymizedAt);
+    ok('старая копия: реестр в базе восстановлен', (await q.DB.getMeta('anonymizedSchools')).some((x) => x.id === A));
+    raw = await rawOpenV2();
+    const oldRows = beforeDump.students.filter((r) => String(r.id).startsWith(A + '|'));
+    const oldReg = beforeDump.meta.find((m) => m.key === 'schools');
+    await rawPut(raw, 'students', oldRows);
+    await rawPut(raw, 'meta', [oldReg, { key: 'anonymizedSchools', value: [] }]);
+    raw.close();
+    q = page();
+    await q.DB.ready();
+    const back2 = (await q.DB.inSchool(A).list('students')).find((x) => x.id === 'p1');
+    ok('сырая копия хаба без реестра в базе → обезличено по localStorage', back2.values.lastName.includes('anon_name') && !back2.values.email);
   }
 
   console.log(fails ? `\nИтого провалено: ${fails}` : '\nИтого: все сценарии пройдены');

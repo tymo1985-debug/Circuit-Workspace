@@ -62,7 +62,14 @@
 - Удаление (Ф3): только из архива через окно с цифрами (`DB.countSchool`)
   и копией `DB.exportSchool` (`_kind: 'school'` — `importAll` её отклоняет);
   `Schools.purgeExpired()` — при старте в `initSchools`.
-- `anonymizedAt` зарезервирован под Ф4. Проверка — `check-pioneer-schools.mjs` §7.
+- Обезличивание (Ф4): только архивной, вручную, один раз — `Schools.anonymize`
+  → `DB.anonymizeSchool` (одна транзакция, мимо `PS_READONLY`). Что стирается —
+  только белый список `js/modules/anonymize.js`: новое личное поле пионера или
+  анкеты стирается само; новое НЕличное поле, которое должно остаться, —
+  добавить в `KEEP_*`. Реестр `anonymizedSchools` (GLOBAL_META + localStorage
+  `pioneer-school:anonymizedSchools`) — повтор при открытии базы после
+  восстановления старой копии (`reapplyAnonymization`).
+- Проверка — `check-pioneer-schools.mjs` §7–8.
 
 ## Формуляр (Ф2, 14.11.2026) — инварианты
 

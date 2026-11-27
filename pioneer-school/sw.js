@@ -89,6 +89,7 @@ const ASSETS = [
   './js/modules/history.js',
   './js/modules/students.js',
   './js/modules/schools.js',
+  './js/modules/anonymize.js',
   './js/modules/pdfImport.js',
   './js/modules/textbooks.js',
   './js/modules/classes.js',
