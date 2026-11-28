@@ -15,6 +15,8 @@
 
   function $() { return A.$.apply(this, arguments); }
   function errorMessage() { return A.errorMessage.apply(this, arguments); }
+  function notify() { return A.notify.apply(this, arguments); }
+  function askConfirm() { return A.askConfirm.apply(this, arguments); }
   function dropPlain() { return A.dropPlain.apply(this, arguments); }
   function forgetProjectProtectedDraft() { return A.forgetProjectProtectedDraft.apply(this, arguments); }
   function forgetSearchResults() { return A.forgetSearchResults.apply(this, arguments); }
@@ -177,7 +179,7 @@
     if (st.state === 'unlocked') return true;
     if (st.state === 'locked') return openSheet('unlock');
     if (st.state === 'broken') { await openSheet('broken'); return false; }
-    if (st.state === 'unavailable') alert(t('j.prot.err.unavailable'));
+    if (st.state === 'unavailable') notify(t('j.prot.err.unavailable'));
     return false;
   }
 
@@ -190,16 +192,16 @@
     try {
       await CWJournal.protection.protect(entryId);
       return true;
-    } catch (err) { alert(errorMessage(err)); return false; }
+    } catch (err) { notify(errorMessage(err)); return false; }
   }
 
   async function requestUnprotect(entryId) {
-    if (!confirm(t('j.prot.unprotect_confirm'))) return false;
+    if (!(await askConfirm(t('j.prot.unprotect_confirm')))) return false;
     if (!(await requestUnlock())) return false;
     try {
       await CWJournal.protection.unprotect(entryId);
       return true;
-    } catch (err) { alert(errorMessage(err)); return false; }
+    } catch (err) { notify(errorMessage(err)); return false; }
   }
 
   function toggleProtection(row) {

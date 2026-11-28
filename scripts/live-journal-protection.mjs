@@ -20,6 +20,7 @@ import { chromium } from 'playwright-core';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { onCwDialog } from './lib/cw-dialog.mjs';
 
 const ROOT = process.cwd();
 const MIME = {
@@ -58,6 +59,7 @@ const PASS_B = 'совсем другая фраза B';
 
 const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
 const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, acceptDownloads: true });
+await onCwDialog(ctx, () => true);
 const page = await ctx.newPage();
 const consoleErrors = [];
 const pageErrors = [];

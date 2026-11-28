@@ -16,6 +16,8 @@
   function capitalize() { return A.capitalize.apply(this, arguments); }
   function el() { return A.el.apply(this, arguments); }
   function errorMessage() { return A.errorMessage.apply(this, arguments); }
+  function notify() { return A.notify.apply(this, arguments); }
+  function removeWithUndo() { return A.removeWithUndo.apply(this, arguments); }
   function esc() { return A.esc.apply(this, arguments); }
   function formatRange() { return A.formatRange.apply(this, arguments); }
   function isLockedRow() { return A.isLockedRow.apply(this, arguments); }
@@ -190,7 +192,7 @@
         diff.title = t('j.planner.dates_update');
         diff.addEventListener('click', function () {
           CWJournal.visits.update(visit.id, { dateFrom: entry.start, dateTo: entry.end })
-            .then(refreshCurrentView, function (err) { alert(errorMessage(err)); });
+            .then(refreshCurrentView, function (err) { notify(errorMessage(err)); });
         });
       }
       frag.appendChild(diff);
@@ -562,7 +564,7 @@
       editor.busy = false;
     } catch (err) {
       editor.busy = false;
-      if (onError) onError(err); else alert(errorMessage(err));
+      if (onError) onError(err); else notify(errorMessage(err));
     }
     // Статус посещения мог смениться в другой вкладке — берём свежий.
     var fresh = await CWJournal.visits.get(editor.visitId);
@@ -654,9 +656,8 @@
   }
 
   function deleteRecord(r) {
-    if (!confirm(t('j.confirm.delete_record'))) return;
     runRecordOp(async function () {
-      await CWJournal.visitRecords.remove(r.id);
+      await removeWithUndo(r.id, function (id) { return CWJournal.visitRecords.remove(id); });
       editor.draft = null;
     }, function (err) { if (editor.draft) editor.draft.error = errorMessage(err); });
   }
@@ -908,14 +909,16 @@
       else if (action === 'archive') await CWJournal.visits.archive(visit.id);
       else if (action === 'unarchive') await CWJournal.visits.unarchive(visit.id);
       else if (action === 'delete') {
-        if (!confirm(t('j.confirm.delete').replace('%s', capitalize(seasonLabel(visit.dateFrom))))) return;
-        await CWJournal.visits.remove(visit.id);
+        await removeWithUndo(visit.id, function (id) { return CWJournal.visits.remove(id); }, function () {
+          var back = CWJournalRoute.build.visit(node.circuitId, node.id, visit.id);
+          if (location.hash === back) refreshCurrentView(); else location.hash = back;
+        });
         location.hash = CWJournalRoute.build.visits(node.circuitId, node.id);
         return;
       }
       refreshCurrentView();
     } catch (err) {
-      alert(errorMessage(err));
+      notify(errorMessage(err));
     }
   }
 

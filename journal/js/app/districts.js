@@ -27,6 +27,9 @@
   function bindDialogCleanup() { return A.bindDialogCleanup.apply(this, arguments); }
   function el() { return A.el.apply(this, arguments); }
   function errorMessage() { return A.errorMessage.apply(this, arguments); }
+  function notify() { return A.notify.apply(this, arguments); }
+  function askConfirm() { return A.askConfirm.apply(this, arguments); }
+  function removeWithUndo() { return A.removeWithUndo.apply(this, arguments); }
   function esc() { return A.esc.apply(this, arguments); }
   function isDirectoryReady() { return A.isDirectoryReady.apply(this, arguments); }
   function isHostNode() { return A.isHostNode.apply(this, arguments); }
@@ -335,13 +338,14 @@
   /** → true, если узел удалён. Отказ слоя данных — исключение. */
   async function deleteNode(node) {
     var plan = await CWJournal.nodes.inspectRemoval(node.id);
-    if (plan.blockers.length) { alert(errorMessage(new Error(plan.blockers[0]))); return false; }
+    if (plan.blockers.length) { notify(errorMessage(new Error(plan.blockers[0]))); return false; }
+    var del = { danger: true, okLabel: t('common.delete') };
     if (!plan.entries.length && !plan.links.length) {
-      if (!confirm(t('j.confirm.delete').replace('%s', node.label))) return false;
+      if (!(await askConfirm(t('j.confirm.delete').replace('%s', node.label), del))) return false;
       await CWJournal.nodes.remove(node.id);
     } else {
       var c = plan.counts;
-      if (!confirm(fillText(t('j.confirm.delete_contents'), [node.label, c.notes, c.questions, c.todos, c.links, c.protectedCount]))) return false;
+      if (!(await askConfirm(fillText(t('j.confirm.delete_contents'), [node.label, c.notes, c.questions, c.todos, c.links, c.protectedCount]), del))) return false;
       downloadNodeExport(plan);
       await CWJournal.nodes.removeWithContents(node.id, { expect: plan.signature });
     }
@@ -359,7 +363,7 @@
         return;
       }
       if (action === 'link-directory') {
-        if (!isDirectoryReady()) { alert(t('j.error.directory_write_failed')); return; }
+        if (!isDirectoryReady()) { notify(t('j.error.directory_write_failed')); return; }
         openLinkDialog(node);
         return;
       }
@@ -395,7 +399,7 @@
         return;
       }
     } catch (err) {
-      alert(errorMessage(err));
+      notify(errorMessage(err));
     }
   }
 
@@ -811,7 +815,7 @@
         try {
           await CWJournal.nodes.update(node.id, { label: value });
           refreshCurrentView();
-        } catch (err) { alert(errorMessage(err)); }
+        } catch (err) { notify(errorMessage(err)); }
       },
     });
   }
@@ -837,7 +841,7 @@
     // здесь не заводится — только доступ к существующему.
     panel.querySelector('[data-action="relocate"]').onclick = function () {
       panel.hidden = true;
-      openRelocateDialog(node).catch(function (err) { alert(errorMessage(err)); });
+      openRelocateDialog(node).catch(function (err) { notify(errorMessage(err)); });
     };
     if (isCongNode) {
       panel.querySelector('[data-action="add-group"]').onclick = function () {
@@ -856,7 +860,7 @@
     panel.querySelector('[data-action="toggle-archive"]').onclick = function () {
       panel.hidden = true;
       (node.status === 'archived' ? CWJournal.nodes.unarchive(node.id) : CWJournal.nodes.archive(node.id))
-        .then(function () { renderCongregationDetail(node.circuitId, node.id); }, function (err) { alert(errorMessage(err)); });
+        .then(function () { renderCongregationDetail(node.circuitId, node.id); }, function (err) { notify(errorMessage(err)); });
     };
     panel.querySelector('[data-action="delete"]').onclick = function () {
       panel.hidden = true;
@@ -864,7 +868,7 @@
       // Тот же путь, что у district-row delete (handleRowAction).
       deleteNode(node).then(function (done) {
         if (done) location.hash = '#districts/' + encodeURIComponent(circuitId);
-      }).catch(function (err) { alert(errorMessage(err)); });
+      }).catch(function (err) { notify(errorMessage(err)); });
     };
   }
 
@@ -1025,7 +1029,7 @@
       Promise.resolve(CWDirectory.upsert(patch, 'journal')).then(function (record) {
         cleanup();
         dlg.close();
-        if (!record) { alert(t('j.error.directory_write_failed')); return; }
+        if (!record) { notify(t('j.error.directory_write_failed')); return; }
         // Правка идентичности открывается и со строки района, и с топбара
         // собрания — перерисовать нужно тот экран, что сейчас открыт.
         refreshCurrentView();
@@ -1096,14 +1100,14 @@
          импорте (R3) стало бы неоднозначным. */
       if (!congOnly) {
         var taken = (await CWJournal.nodes.getAll()).some(function (n) { return n.id !== node.id && n.communityId === communityId; });
-        if (taken) { alert(t('j.error.directory_already_linked')); return; }
+        if (taken) { notify(t('j.error.directory_already_linked')); return; }
       }
       // Явное подтверждение человеком — клик по конкретной карточке
       // кандидата. claimAndLink() заявляет 'journal' за новую запись,
       // сохраняет communityId и отпускает старую (если была и больше не
       // нужна) — весь source lifecycle из spec п.1(A/B), не только id.
       claimAndLink(node, communityId).then(function (result) {
-        if (!result.ok) { alert(t('j.error.directory_write_failed')); return; }
+        if (!result.ok) { notify(t('j.error.directory_write_failed')); return; }
         cleanup();
         dlg.close();
         afterLink();
@@ -1128,7 +1132,7 @@
         if (!record) {
           // Отказ записи в справочник — communityId НЕ проставляем,
           // локальный узел остаётся как есть (см. J3b spec, «No half-linked state»).
-          alert(t('j.error.directory_write_failed'));
+          notify(t('j.error.directory_write_failed'));
           return;
         }
         // create() уже проставил 'journal' в sources новой записи. claimAndLink
@@ -1143,7 +1147,7 @@
             // если её источник был только что добавлен и снят обратно до 0 —
             // releaseSourceIfUnused отработает именно так (0 ссылок → detach
             // → 'removed', т.к. единственный источник был 'journal').
-            alert(t('j.error.directory_write_failed'));
+            notify(t('j.error.directory_write_failed'));
             return;
           }
           cleanup();
@@ -1340,9 +1344,9 @@
       cleanup(); dlg.close(); refreshCurrentView();
     }
     async function onDelete() {
-      if (!row || busy || !confirm(t('j.confirm.delete_record'))) return;
+      if (!row || busy) return;
       busy = true;
-      try { await facade.remove(row.id); } catch (err) { busy = false; showError(errorMessage(err)); return; }
+      try { await removeWithUndo(row.id, function (id) { return facade.remove(id); }); } catch (err) { busy = false; showError(errorMessage(err)); return; }
       busy = false;
       cleanup(); dlg.close(); refreshCurrentView();
     }
@@ -1423,7 +1427,7 @@
       var circ = ns.circuitId ? await CWJournal.nodes.get(ns.circuitId) : null;
       if (!circ || circ.kind !== 'circuit') return;
       var dScope = await noteScope(circ);
-      if (dScope.readonly) { alert(t(dScope.readonlyKey)); return; }
+      if (dScope.readonly) { notify(t(dScope.readonlyKey)); return; }
       openNoteDialog(dScope, null, action === 'new-district-question' ? 'question' : 'note');
       return;
     }
@@ -1432,7 +1436,7 @@
       var cong = cs.congregationId ? await CWJournal.nodes.get(cs.congregationId) : null;
       if (!cong || !isHostNode(cong)) return;
       var cScope = await noteScope(cong);
-      if (cScope.readonly) { alert(t(cScope.readonlyKey)); return; }
+      if (cScope.readonly) { notify(t(cScope.readonlyKey)); return; }
       openNoteDialog(cScope, null, action === 'new-congregation-question' ? 'question' : 'note');
       return;
     }

@@ -2848,6 +2848,39 @@
     },
   };
 
+  /* ═══ «Отменить» после удаления записи (аудит 09 U5, вариант А) ═════════
+   * Обратимое удаление идёт сразу, без вопроса; экран держит снимок строки
+   * 10 секунд. Снимок — сырая строка базы: у защищённой записи шифротекст
+   * `sec`, открытого текста в нём нет. Возврат — та же строка с тем же id,
+   * только если id свободен и родитель на месте (узел; посещение — открытое;
+   * посещения из истории переноса). Ничего не перезаписывается: `add`, не
+   * `put` — занятый id даёт отказ. Узлы через этот путь не возвращаются:
+   * их удаление трогает справочник и остаётся под своим диалогом. */
+  var UNDO_TYPES = ['note', 'project', 'question', 'todo', 'visit', 'observation'];
+  var undo = {
+    /** Снимок записи перед удалением (null — записи нет). */
+    take: function (id) { return typeof id === 'string' && id ? entriesBase.get(id) : Promise.resolve(null); },
+    /** Вернуть удалённую запись как была. → id. */
+    restoreEntry: async function (row) {
+      if (!row || typeof row.id !== 'string' || UNDO_TYPES.indexOf(row.type) === -1) throw new Error('journal-undo-invalid');
+      if (await entriesBase.get(row.id)) throw new Error('journal-undo-exists');
+      if (!(await nodes.get(row.nodeId))) throw new Error('journal-undo-parent-gone');
+      var visitId = row.fields && row.fields.visitId;
+      if (visitId) {
+        var v = await entriesBase.get(visitId);
+        if (!v || v.type !== 'visit') throw new Error('journal-undo-parent-gone');
+        if (v.status !== 'open') throw new Error('journal-visit-readonly');
+      }
+      var touches = Array.isArray(row.touches) ? row.touches : [];
+      for (var i = 0; i < touches.length; i++) {
+        var tv = touches[i] && touches[i].visitId ? await entriesBase.get(touches[i].visitId) : null;
+        if (!tv || tv.type !== 'visit') throw new Error('journal-undo-parent-gone');
+      }
+      await db().journalEntries.add(Object.assign({}, row));
+      return row.id;
+    },
+  };
+
   global.CWJournal = {
     nodes: nodes,
     entries: entries,
@@ -2868,6 +2901,7 @@
     congregationNotes: congregationNotes,
     meta: meta,
     protection: protection,
+    undo: undo,
     urn: urn,
     carryKeyFor: carryKeyFor,
     sortNodes: sortNodes,

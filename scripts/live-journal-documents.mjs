@@ -13,6 +13,7 @@ import { chromium } from 'playwright-core';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { onCwDialog } from './lib/cw-dialog.mjs';
 
 const ROOT = process.cwd();
 const MIME = {
@@ -56,6 +57,7 @@ const watch = (page, name) => {
   page.on('pageerror', (e) => errors.push(name + ': ' + String(e)));
   page.on('dialog', (d) => { dialogs++; if (acceptDialogs) d.accept(); else d.dismiss(); });
 };
+await onCwDialog(ctx, () => { dialogs++; return acceptDialogs; });
 const J_URL = BASE + '/journal/index.html';
 const D_URL = BASE + '/documents/index.html';
 const pj = await ctx.newPage(); watch(pj, 'journal');

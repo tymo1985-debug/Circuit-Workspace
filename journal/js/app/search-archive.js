@@ -15,6 +15,7 @@
   function destFor() { return A.destFor.apply(this, arguments); }
   function el() { return A.el.apply(this, arguments); }
   function errorMessage() { return A.errorMessage.apply(this, arguments); }
+  function notify() { return A.notify.apply(this, arguments); }
   function formatRange() { return A.formatRange.apply(this, arguments); }
   function labelVisit() { return A.labelVisit.apply(this, arguments); }
   function nodeName() { return A.nodeName.apply(this, arguments); }
@@ -352,7 +353,7 @@
       restore.addEventListener('click', async function () {
         restore.disabled = true;
         try { await CWJournal.archive.restore(it); }
-        catch (err) { alert(errorMessage(err)); }
+        catch (err) { notify(errorMessage(err)); }
         rerender();
       });
       var open = el('button', 'md-icon-btn j-row__chevronbtn');

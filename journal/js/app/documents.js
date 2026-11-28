@@ -16,6 +16,7 @@
   /* Функции других файлов — позднее связывание через CWJournalApp. */
   function $() { return A.$.apply(this, arguments); }
   function errorMessage() { return A.errorMessage.apply(this, arguments); }
+  function askConfirm() { return A.askConfirm.apply(this, arguments); }
   function esc() { return A.esc.apply(this, arguments); }
   function isProtectedRow() { return A.isProtectedRow.apply(this, arguments); }
   function parseHash() { return A.parseHash.apply(this, arguments); }
@@ -190,10 +191,15 @@
         onRemoved: function () { refreshCurrentView(); },
       });
     }
-    $('#letterLang').addEventListener('change', function (e) {
-      if (isEdited() && !confirm(t('j.pdoc.confirm_relang'))) { e.target.value = composer.doc.lang; return; }
-      if (self.CWDocLang) self.CWDocLang.set(e.target.value);
-      loadLetter(e.target.value);
+    $('#letterLang').addEventListener('change', async function (e) {
+      var next = e.target.value;
+      if (isEdited()) {
+        e.target.value = composer.doc.lang;
+        if (!(await askConfirm(t('j.pdoc.confirm_relang')))) return;
+        e.target.value = next;
+      }
+      if (self.CWDocLang) self.CWDocLang.set(next);
+      loadLetter(next);
     });
     $('#letterCopySubject').addEventListener('click', function () { copyText($('#letterSubject').value, 'j.pdoc.copied'); });
     $('#letterCopyBody').addEventListener('click', function () { copyText($('#letterBody').value, 'j.pdoc.copied'); });

@@ -168,6 +168,9 @@
       'journal-node-has-links': 'j.error.has_links',
       'journal-node-has-visits': 'j.error.node_has_visits',
       'journal-node-has-visit-records': 'j.error.node_has_visits',
+      'journal-undo-exists': 'j.error.undo_failed',
+      'journal-undo-parent-gone': 'j.error.undo_failed',
+      'journal-undo-invalid': 'j.error.undo_failed',
       'journal-node-has-other-entries': 'j.error.node_has_other',
       'journal-node-has-foreign-links': 'j.error.node_foreign_links',
       'journal-node-changed': 'j.error.node_changed',
@@ -402,6 +405,35 @@
     return e;
   }
 
+  /* ═══ Общий диалог и «Отменить» (аудит 09 U5, вариант А) ═══════════════
+   * Системных alert/confirm в Журнале нет: сообщение — CWDialog.alert,
+   * необратимое — CWDialog.confirm, обратимое удаление — сразу и полоса
+   * «Удалено · Отменить» (10 с). Текст полосы без названия записи: у
+   * защищённой записи название — открытый текст, а полоса живёт вне
+   * PLAIN_CONTAINERS. */
+  function notify(message) { return self.CWDialog ? CWDialog.alert(message) : Promise.resolve(); }
+  function askConfirm(message, opts) { return self.CWDialog ? CWDialog.confirm(message, opts) : Promise.resolve(false); }
+  function undoToast(messageKey, run) {
+    if (!self.CWDialog) return;
+    CWDialog.toast(t(messageKey), {
+      actionLabel: t('dialog.undo'),
+      onAction: function () {
+        Promise.resolve().then(run).catch(function (err) { notify(errorMessage(err)); });
+      },
+    });
+  }
+  /** Удалить запись сразу; «Отменить» возвращает ту же строку. Отказ слоя
+   *  данных — исключение до полосы. onRestored — куда вернуть экран. */
+  async function removeWithUndo(id, remove, onRestored) {
+    var snap = await CWJournal.undo.take(id);
+    await remove(id);
+    if (!snap) return;
+    undoToast('j.undo.deleted', async function () {
+      await CWJournal.undo.restoreEntry(snap);
+      if (onRestored) onRestored(snap); else refreshCurrentView();
+    });
+  }
+
   /* Публикация для других файлов Журнала. */
   A.$ = $;
   A.$all = $all;
@@ -413,6 +445,10 @@
   A.destFor = destFor;
   A.el = el;
   A.errorMessage = errorMessage;
+  A.notify = notify;
+  A.askConfirm = askConfirm;
+  A.undoToast = undoToast;
+  A.removeWithUndo = removeWithUndo;
   A.esc = esc;
   A.formatRange = formatRange;
   A.isDirectoryReady = isDirectoryReady;

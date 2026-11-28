@@ -25,6 +25,7 @@
   function revealActiveTab() { return A.revealActiveTab.apply(this, arguments); }
   function openRelocateDialog() { return A.openRelocateDialog.apply(this, arguments); }
   function errorMessage() { return A.errorMessage.apply(this, arguments); }
+  function notify() { return A.notify.apply(this, arguments); }
 
   var TAB_KEY = { congregations: 'congregations', groups: 'groups', pregroups: 'pregroups' };
   var rosterRenderSeq = 0;
@@ -109,7 +110,7 @@
       b.setAttribute('aria-label', label + ' ' + nodeName(item.node));
       b.innerHTML = svg('<path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/>', 'width="20" height="20"');
       b.addEventListener('click', function () {
-        openRelocateDialog(item.node).catch(function (err) { alert(errorMessage(err)); });
+        openRelocateDialog(item.node).catch(function (err) { notify(errorMessage(err)); });
       });
       wrap.appendChild(b);
     }

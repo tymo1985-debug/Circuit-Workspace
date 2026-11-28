@@ -12,6 +12,10 @@
   function capitalize() { return A.capitalize.apply(this, arguments); }
   function ddmm() { return A.ddmm.apply(this, arguments); }
   function errorMessage() { return A.errorMessage.apply(this, arguments); }
+  function notify() { return A.notify.apply(this, arguments); }
+  function undoToast() { return A.undoToast.apply(this, arguments); }
+  function removeWithUndo() { return A.removeWithUndo.apply(this, arguments); }
+  function refreshCurrentView() { return A.refreshCurrentView.apply(this, arguments); }
   function esc() { return A.esc.apply(this, arguments); }
   function seasonLabel() { return A.seasonLabel.apply(this, arguments); }
   function svg() { return A.svg.apply(this, arguments); }
@@ -215,7 +219,7 @@
   }
 
   async function runTaskOp(fn, rerender) {
-    try { await fn(); } catch (err) { alert(errorMessage(err)); }
+    try { await fn(); } catch (err) { notify(errorMessage(err)); }
     (rerender || renderTasks)();
   }
 
@@ -369,16 +373,18 @@
     }
     function done() { if (opts.onDone) opts.onDone(); else renderTasks(); }
     async function onUnlink() {
-      if (!row || !projectId || busy || !confirm(t('j.project.unlink_confirm'))) return;
+      if (!row || !projectId || busy) return;
       busy = true;
-      try { await CWJournal.projects.unlink(projectId, CWJournal.urn.entry(row.id)); } catch (err) { busy = false; showError(errorMessage(err)); return; }
+      var pid = projectId, ref = CWJournal.urn.entry(row.id);
+      try { await CWJournal.projects.unlink(pid, ref); } catch (err) { busy = false; showError(errorMessage(err)); return; }
       busy = false;
       cleanup(); dlg.close(); done();
+      undoToast('j.undo.unlinked', async function () { await CWJournal.projects.link(pid, ref); refreshCurrentView(); });
     }
     async function onDelete() {
-      if (!row || busy || !confirm(t('j.confirm.delete_record'))) return;
+      if (!row || busy) return;
       busy = true;
-      try { await CWJournal.tasks.remove(row.id); } catch (err) { busy = false; showError(errorMessage(err)); return; }
+      try { await removeWithUndo(row.id, function (id) { return CWJournal.tasks.remove(id); }); } catch (err) { busy = false; showError(errorMessage(err)); return; }
       busy = false;
       cleanup(); dlg.close(); done();
     }

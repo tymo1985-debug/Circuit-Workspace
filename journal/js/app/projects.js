@@ -18,6 +18,9 @@
   function destFor() { return A.destFor.apply(this, arguments); }
   function el() { return A.el.apply(this, arguments); }
   function errorMessage() { return A.errorMessage.apply(this, arguments); }
+  function notify() { return A.notify.apply(this, arguments); }
+  function undoToast() { return A.undoToast.apply(this, arguments); }
+  function removeWithUndo() { return A.removeWithUndo.apply(this, arguments); }
   function esc() { return A.esc.apply(this, arguments); }
   function formatRange() { return A.formatRange.apply(this, arguments); }
   function isLockedRow() { return A.isLockedRow.apply(this, arguments); }
@@ -480,8 +483,10 @@
     b.title = t('j.project.unlink');
     b.addEventListener('click', function (e) {
       e.stopPropagation();
-      if (!confirm(t('j.project.unlink_confirm'))) return;
-      runProjectOp(function () { return CWJournal.projects.unlink(p.id, ref); });
+      runProjectOp(async function () {
+        await CWJournal.projects.unlink(p.id, ref);
+        undoToast('j.undo.unlinked', async function () { await CWJournal.projects.link(p.id, ref); refreshCurrentView(); });
+      });
     });
     return b;
   }
@@ -567,7 +572,7 @@
   async function runProjectOp(fn) {
     if (projectUi.busy) return;
     projectUi.busy = true;
-    try { await fn(); } catch (err) { alert(errorMessage(err)); }
+    try { await fn(); } catch (err) { notify(errorMessage(err)); }
     projectUi.busy = false;
     refreshCurrentView();
   }
@@ -606,10 +611,12 @@
         else if (a === 'unlock') requestUnlock();
         else if (a === 'protect') toggleProtection(p).then(function () { refreshCurrentView(); });
         else if (a === 'delete') {
-          if (!confirm(t('j.confirm.delete').replace('%s', textOr(p, 'title')))) return;
-          CWJournal.projects.remove(p.id).then(function () {
+          removeWithUndo(p.id, function (id) { return CWJournal.projects.remove(id); }, function () {
+            var back = CWJournalRoute.build.project(p.circuitId, p.id);
+            if (location.hash === back) refreshCurrentView(); else location.hash = back;
+          }).then(function () {
             location.hash = CWJournalRoute.build.circuit(p.circuitId);
-          }, function (err) { alert(errorMessage(err)); });
+          }, function (err) { notify(errorMessage(err)); });
         }
       };
     });

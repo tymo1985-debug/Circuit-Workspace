@@ -787,6 +787,28 @@ body.cw-root {
   box-shadow: var(--md-elevation-3);
 }
 
+/* --- Общий диалог и полоса «Отменить» (shared/dialog.js, аудит 09 U5) --- */
+.cw-dialog { width: min(420px, calc(100vw - 32px)); }
+.cw-dialog__body--solo { padding-top: 24px; }
+.cw-dialog__text { margin: 0; white-space: pre-line; font: 400 14px/20px var(--md-font-family); color: var(--md-on-surface-variant); }
+.cw-dialog__field { margin-top: 16px; }
+.cw-dialog__field input { padding-top: 0; }
+.cw-dialog__danger { background: var(--md-error); color: var(--md-on-error); }
+.cw-dialog .md-dialog-actions .md-btn { min-height: 40px; }
+.cw-toast-host {
+  position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  display: flex; justify-content: center; pointer-events: none; z-index: 2100; padding: 0 16px;
+}
+.cw-toast { pointer-events: auto; max-width: 560px; }
+.cw-toast__text { flex: 1; min-width: 0; }
+.cw-toast__action {
+  border: none; background: transparent; color: var(--md-inverse-primary, var(--md-primary));
+  font: 500 14px/20px var(--md-font-family); min-height: 40px; min-width: 48px; padding: 0 8px;
+  border-radius: var(--md-radius-xs); cursor: pointer;
+}
+.cw-toast__action:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (max-width: 600px) { .cw-toast-host { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); } .cw-toast__action { min-height: 44px; } }
+
 /* --- Навигация --- */
 .md-topbar {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;

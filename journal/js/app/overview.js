@@ -49,6 +49,7 @@
   function todayIso() { return A.todayIso.apply(this, arguments); }
   function visitStatusView() { return A.visitStatusView.apply(this, arguments); }
   function errorMessage() { return A.errorMessage.apply(this, arguments); }
+  function notify() { return A.notify.apply(this, arguments); }
   function noteScope() { return A.noteScope.apply(this, arguments); }
   function openNoteDialog() { return A.openNoteDialog.apply(this, arguments); }
   function refreshCurrentView() { return A.refreshCurrentView.apply(this, arguments); }
@@ -344,7 +345,7 @@
     btn.addEventListener('click', async function () {
       btn.disabled = true;
       try { await CWJournal.visits.complete(visit.id); }
-      catch (err) { btn.disabled = false; alert(errorMessage(err)); return; }
+      catch (err) { btn.disabled = false; notify(errorMessage(err)); return; }
       refreshCurrentView();
     });
     actions.appendChild(btn);
