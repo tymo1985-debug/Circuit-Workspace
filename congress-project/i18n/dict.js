@@ -29,7 +29,7 @@
   global.CWI18n.register({ ru: {
     'cong.app.title': 'Конгрессы — программа и задания',
 
-    'cong.btn.letter': 'Письмо',
+    'cong.btn.letter': 'Шаблон письма',
     'cong.btn.match_directory': 'Сверить со справочником',
     'cong.btn.close': 'Закрыть',
     'cong.dlg.match': 'Сверка с общим справочником',
@@ -448,7 +448,7 @@
 
   global.CWI18n.register({ uk: {
     'cong.app.title': 'Конгреси — програма і завдання',
-    'cong.btn.letter': 'Лист',
+    'cong.btn.letter': 'Шаблон листа',
     'cong.btn.match_directory': 'Звірити з довідником',
     'cong.btn.close': 'Закрити',
     'cong.dlg.match': 'Звірка із загальним довідником',
@@ -824,7 +824,7 @@
 
   global.CWI18n.register({ en: {
     'cong.app.title': 'Conventions — programme and assignments',
-    'cong.btn.letter': 'Letter',
+    'cong.btn.letter': 'Letter template',
     'cong.btn.match_directory': 'Compare with directory',
     'cong.btn.close': 'Close',
     'cong.dlg.match': 'Comparison with the shared directory',
@@ -1200,7 +1200,7 @@
 
   global.CWI18n.register({ pl: {
     'cong.app.title': 'Kongresy — program i zadania',
-    'cong.btn.letter': 'List',
+    'cong.btn.letter': 'Szablon listu',
     'cong.btn.match_directory': 'Porównaj z wykazem',
     'cong.btn.close': 'Zamknij',
     'cong.dlg.match': 'Porównanie ze wspólnym wykazem',
@@ -1576,7 +1576,7 @@
 
   global.CWI18n.register({ de: {
     'cong.app.title': 'Kongresse — Programm und Aufgaben',
-    'cong.btn.letter': 'Brief',
+    'cong.btn.letter': 'Briefvorlage',
     'cong.btn.match_directory': 'Mit dem Verzeichnis abgleichen',
     'cong.btn.close': 'Schließen',
     'cong.dlg.match': 'Abgleich mit dem gemeinsamen Verzeichnis',

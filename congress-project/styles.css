@@ -2309,6 +2309,7 @@ body.cong-empty #programActions,
 body.cong-empty .table-hint-row,
 body.cong-empty .table-wrap,
 body.cong-empty #congressSettingsBtn,
+body.cong-empty #mMoreBtn,
 body.cong-empty .mobile-fab { display: none !important }
 
 /* Холст и body одного цвета — --md-surface из общего слоя (визуальный

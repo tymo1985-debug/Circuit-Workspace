@@ -204,6 +204,9 @@
       .map((entry) => ({ entry, event: App.data.getEventById(entry.eventId), start: App.utils.parseLocalDate(entry.start) }))
       .filter(({ event, start, entry }) => event?.visitType && start && App.utils.parseLocalDate(entry.end) >= today)
       .sort((a, b) => a.start - b.start);
+    // Нет ни одного будущего визита — проверять нечего, «все отправлены»
+    // было бы неправдой (аудит 09, B1): карточку не показываем.
+    if (!upcoming.length) { pill.style.display = 'none'; pill.dataset.entryId = ''; finish(); return; }
     const shownInMainCard = upcoming[0]?.entry?.id || null;
     const withoutLetter = upcoming.filter(({ entry }) => !entry?.flags?.letter);
     // Кандидат помимо того, что уже виден в главной карточке (если он там

@@ -450,14 +450,9 @@
       },
       async geocodeAddress(address) {
         if (!address || !address.trim()) return null;
-        if (typeof CWGeocode !== 'undefined') return CWGeocode.address(address);   // общий слой (фаза 4)
-        try {
-          const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(address)}`);
-          if (!res.ok) return null;
-          const data = await res.json();
-          if (data && data[0]) return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon), displayName: data[0].display_name };
-        } catch (err) { console.error('Geocoding failed', err); }
-        return null;
+        // Общий слой (фаза 4); shared/geocode.js подключён в index.html и в прекэше sw.js.
+        // Своя копия запроса к Nominatim удалена как мёртвая (аудит 09, B8).
+        return typeof CWGeocode !== 'undefined' ? CWGeocode.address(address) : null;
       },
       easterDate(year) {
         // Anonymous Gregorian computus
@@ -1318,6 +1313,17 @@
         });
         return out;
       },
+      /* Окно напоминаний — одно на окно «S302/письма», счётчик и «Обзор»
+         (аудит 09, решение Алекса 28.11.2026). Письмо — как раньше: визит
+         начался не раньше чем 3 дня назад. S-302 — пока не отмечен, но только
+         у визитов текущего служебного года, чтобы старые годы не всплывали;
+         3-дневный запас сохраняется и через 1 сентября. */
+      reminderScope(start, today) {
+        const daysUntil = Math.round((start - today) / 86400000);
+        const recent = daysUntil >= -3;
+        const sameYear = App.utils.getServiceYearForDate(start) === App.utils.getServiceYearForDate(today);
+        return { daysUntil, letter: recent, s302: recent || sameYear };
+      },
       getUpcomingReminders() {
         const today = new Date(); today.setHours(0, 0, 0, 0);
         const items = [];
@@ -1327,10 +1333,11 @@
           if (!visitType) return; // reminders only apply to congregation/group/pregroup visits
           const start = App.utils.parseLocalDate(entry.start);
           if (!start) return;
-          const daysUntil = Math.round((start - today) / 86400000);
-          if (daysUntil < -3) return; // visit already passed a few days ago — stop nagging
-          const needsS302 = !entry?.flags?.f302;
-          const needsLetter = !entry?.flags?.letter && daysUntil <= App.utils.letterReminderDays();
+          const scope = this.reminderScope(start, today);
+          const daysUntil = scope.daysUntil;
+          if (!scope.letter && !scope.s302) return;
+          const needsS302 = scope.s302 && !entry?.flags?.f302;
+          const needsLetter = scope.letter && !entry?.flags?.letter && daysUntil <= App.utils.letterReminderDays();
           if (!needsS302 && !needsLetter) return;
           items.push({ id: entry.id, title: entry.title || event?.name || App.utils.t('event'), start: entry.start, end: entry.end, daysUntil, needsS302, needsLetter, visitType });
         });

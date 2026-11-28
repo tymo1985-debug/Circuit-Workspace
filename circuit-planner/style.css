@@ -798,6 +798,7 @@ body[data-module] .bottom-nav-btn .label { font-size: 11px; }
 .ov-ok{display:flex;align-items:center;gap:6px;margin:0;padding-top:8px;border-top:1px solid var(--md-outline-variant);color:var(--status-success);font-size:12px;font-weight:600}
 .ov-tasks .ov-ok{border-top:0;padding:8px 0}
 .ov-tasks li+li .ov-ok{border-top:1px solid var(--md-outline-variant)}
+.ov-ok.is-none{color:var(--md-on-surface-variant);font-weight:400}
 .ov-task-kind{font-size:12px;font-weight:600;color:var(--md-on-surface-variant)}
 .ov-more{align-self:flex-start;min-height:36px;padding:0 12px;border:1px solid var(--md-outline-variant);border-radius:999px;background:transparent;color:var(--md-primary);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .ov-agenda button{display:grid;grid-template-columns:minmax(84px,auto) 10px minmax(0,1fr);align-items:center;gap:10px;width:100%;min-height:40px;padding:6px 0;border:0;border-top:1px solid var(--md-outline-variant);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}

@@ -38,6 +38,9 @@
 .j-sec__more {
   margin-left: auto; font: 500 12px/18px var(--md-font-family); color: var(--md-primary);
   background: none; border: 0; cursor: pointer; padding: 0;
+  /* Цель нажатия не меньше 24×24 и мышью (WCAG 2.5.8, аудит 09, B5);
+     на сенсоре — 44 px, правило ниже. */
+  min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center;
 }
 .j-sec__hint {
   font: 400 12px/20px var(--md-font-family); letter-spacing: 0.15px;

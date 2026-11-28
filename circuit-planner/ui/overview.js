@@ -77,18 +77,30 @@
   // «Сделать» (вариант А, 03.11.2026): две закреплённые строки — следующее
   // неотправленное письмо и следующий неотправленный S-302. Письмо имеет
   // окно «пора» (letterReminderDays), S-302 от дней не зависит (решение
-  // Алекса). Кандидаты — те же визиты, что в окне «S302/письма»: тип визита
-  // задан, начало не раньше чем 3 дня назад.
+  // Алекса). Кандидаты — те же визиты, что в окне «S302/письма», по одному
+  // правилу App.data.reminderScope (аудит 09, 28.11.2026): письмо — начало не
+  // раньше чем 3 дня назад; S-302 — пока не отмечен, в текущем служебном году.
+  // «Все … отправлены» пишется, только если было что проверять.
   function todoBlock() {
     const today = day0(new Date());
     const windowDays = App.utils.letterReminderDays();
     const visits = (App.state.app.entries || [])
       .map((entry) => ({ entry, event: App.data.getEventById(entry.eventId), start: App.utils.parseLocalDate(entry.start) }))
-      .filter(({ event, start }) => event?.visitType && start && Math.round((day0(start) - today) / DAY) >= -3)
+      .filter(({ event, start }) => event?.visitType && start)
+      .map((v) => Object.assign(v, { scope: App.data.reminderScope(day0(v.start), today) }))
+      .filter((v) => v.scope.s302)
       .sort((a, b) => a.start - b.start);
+    const letterPool = visits.filter((v) => v.scope.letter);
     const titleOf = (v) => v.entry.title || v.event?.name || t('event');
-    const letter = visits.find((v) => !v.entry?.flags?.letter) || null;
+    const letter = letterPool.find((v) => !v.entry?.flags?.letter) || null;
     const s302 = visits.filter((v) => !v.entry?.flags?.f302);
+    const none = (key) => `<li><p class="ov-ok is-none">${esc(t(key))}</p></li>`;
+    if (!visits.length) {
+      return `<section class="ov-card" aria-label="${App.utils.escapeAttr(t('ov_todo'))}">
+      <span class="ov-card-head"><span class="ov-label">${esc(t('ov_todo'))}</span></span>
+      <ul class="ov-tasks">${none('ov_todo_empty')}</ul>
+    </section>`;
+    }
     const row = (kind, v, chipClass, chipText, extra = '') => `<li><button type="button" class="ov-task" data-ov-open="entry:${App.utils.escapeAttr(v.entry.id)}" data-ov-date="${App.utils.escapeAttr(v.entry.start)}">
         <span class="ov-task-icon is-${chipClass}" aria-hidden="true">${kind === 'letter' ? ICON_MAIL : ICON_DOC}</span>
         <span class="ov-task-body"><span class="ov-task-kind">${esc(t(kind === 'letter' ? 'ov_next_letter' : 'ov_next_s302'))}</span>
@@ -97,7 +109,7 @@
         <span class="ov-chips"><span class="ov-chip is-${chipClass}">${esc(chipText)}</span>${extra}</span></span>
       </button></li>`;
     const done = (key) => `<li><p class="ov-ok">${ICON_CHECK}${esc(t(key))}</p></li>`;
-    let letterRow = done('all_letters_sent');
+    let letterRow = letterPool.length ? done('all_letters_sent') : none('ov_no_upcoming_visits');
     if (letter) {
       const days = Math.round((day0(letter.start) - today) / DAY);
       /* Правило 60 дней (как прежняя карточка письма, 31.08.2026): дальше
