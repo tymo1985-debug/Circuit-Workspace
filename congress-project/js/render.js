@@ -2,7 +2,7 @@
 import { openLinkSeries, openNew } from "./congress.js";
 import { applyDegradedUI } from "./degraded.js";
 import { archiveRender } from "./archive-congress.js";
-import { $, $$ } from "./dom.js";
+import { $, $$, dialog } from "./dom.js";
 import { icon } from "./icons.js";
 import { openLetter } from "./letters.js";
 import { A, S, docLang, linkCount, propagateStatus, sender, STATUSES, row, save, store } from "./state.js";
@@ -51,7 +51,21 @@ export function render(){archiveRender();renderCongresses();renderLists();render
      пересоздаются через innerHTML, и без повторного вызова новые элементы
      остались бы редактируемыми, а UI выглядел бы рабочим. */
   applyDegradedUI();}
-export function renderCongresses(){let b=$("#congressList");let series=store.st.series||[];let bySeries={},none=[];store.st.congresses.forEach(c=>{if(c.seriesId&&series.some(s=>s.id===c.seriesId))(bySeries[c.seriesId]=bySeries[c.seriesId]||[]).push(c);else none.push(c)});let cardHTML=c=>`<div class="congress ${c.id===store.st.activeId?"active":""}" data-c="${c.id}"><b>${esc(c.name)}</b><br><small>${esc(fmt(c.date))}</small></div>`;let html="";series.forEach(s=>{let items=bySeries[s.id]||[];html+=`<div class="series-header"><span>${esc(s.name)}</span><span class="series-actions"><button type="button" class="tiny light icon-text-btn" data-addc="${s.id}" title="${esc(t("cong.title.add_to_series"))}">${icon("plus")}<span>${esc(t("cong.btn.add_congress"))}</span></button>${items.length>1?`<button type="button" class="tiny light icon-btn" data-linkseries="${s.id}" title="${esc(t("cong.title.link_series"))}" aria-label="${esc(t("cong.title.link_series"))}">${icon("link")}</button>`:""}<button type="button" class="tiny danger icon-btn" data-delseries="${s.id}" title="${esc(t("cong.btn.delete_series"))}" aria-label="${esc(t("cong.btn.delete_series"))}">${icon("trash")}</button></span></div>`;html+=items.length?items.map(cardHTML).join(""):`<p class="hint series-empty">${esc(t("cong.hint.series_empty"))}</p>`});if(none.length){if(series.length)html+=`<div class="series-header"><span>${esc(t("cong.opt.no_series"))}</span></div>`;html+=none.map(cardHTML).join("")}b.innerHTML=html;$$("#congressList .congress").forEach(d=>d.onclick=()=>{store.st.activeId=d.dataset.c;let c=A();store.sel=c?.tasks[0]?.id||null;save();render()});$$("#congressList [data-addc]").forEach(btn=>btn.onclick=()=>openNew(btn.dataset.addc));$$("#congressList [data-linkseries]").forEach(btn=>btn.onclick=()=>openLinkSeries(btn.dataset.linkseries));$$("#congressList [data-delseries]").forEach(btn=>btn.onclick=()=>{if(!confirm(t("cong.confirm.delete_series")))return;let sid=btn.dataset.delseries;store.st.congresses.forEach(c=>{if(c.seriesId===sid)c.seriesId=null});store.st.series=store.st.series.filter(s=>s.id!==sid);save();renderCongresses()})
+/* Удаление серии обратимо (аудит 09 U5-А): сразу, без вопроса, и «Отменить»
+   10 с — серия встаёт на прежнее место, конгрессы, ещё не взявшие другую
+   серию, возвращаются в неё. Сами конгрессы удаление не трогает. */
+function removeSeries(sid){
+  let list=store.st.series||[],si=list.findIndex(s=>s.id===sid);if(si<0)return;
+  let ser=list[si],members=[];
+  store.st.congresses.forEach(c=>{if(c.seriesId===sid){members.push(c.id);c.seriesId=null}});
+  store.st.series=list.filter(s=>s.id!==sid);save();renderCongresses();
+  dialog.undo(t("cong.undo.series_deleted"),()=>{
+    let cur=store.st.series||(store.st.series=[]);
+    if(cur.some(s=>s.id===sid)){dialog.alert(t("cong.undo.failed"));return}
+    cur.splice(Math.min(si,cur.length),0,ser);
+    store.st.congresses.forEach(c=>{if(members.includes(c.id)&&!c.seriesId)c.seriesId=sid});
+    save();renderCongresses()})}
+export function renderCongresses(){let b=$("#congressList");let series=store.st.series||[];let bySeries={},none=[];store.st.congresses.forEach(c=>{if(c.seriesId&&series.some(s=>s.id===c.seriesId))(bySeries[c.seriesId]=bySeries[c.seriesId]||[]).push(c);else none.push(c)});let cardHTML=c=>`<div class="congress ${c.id===store.st.activeId?"active":""}" data-c="${c.id}"><b>${esc(c.name)}</b><br><small>${esc(fmt(c.date))}</small></div>`;let html="";series.forEach(s=>{let items=bySeries[s.id]||[];html+=`<div class="series-header"><span>${esc(s.name)}</span><span class="series-actions"><button type="button" class="tiny light icon-text-btn" data-addc="${s.id}" title="${esc(t("cong.title.add_to_series"))}">${icon("plus")}<span>${esc(t("cong.btn.add_congress"))}</span></button>${items.length>1?`<button type="button" class="tiny light icon-btn" data-linkseries="${s.id}" title="${esc(t("cong.title.link_series"))}" aria-label="${esc(t("cong.title.link_series"))}">${icon("link")}</button>`:""}<button type="button" class="tiny danger icon-btn" data-delseries="${s.id}" title="${esc(t("cong.btn.delete_series"))}" aria-label="${esc(t("cong.btn.delete_series"))}">${icon("trash")}</button></span></div>`;html+=items.length?items.map(cardHTML).join(""):`<p class="hint series-empty">${esc(t("cong.hint.series_empty"))}</p>`});if(none.length){if(series.length)html+=`<div class="series-header"><span>${esc(t("cong.opt.no_series"))}</span></div>`;html+=none.map(cardHTML).join("")}b.innerHTML=html;$$("#congressList .congress").forEach(d=>d.onclick=()=>{store.st.activeId=d.dataset.c;let c=A();store.sel=c?.tasks[0]?.id||null;save();render()});$$("#congressList [data-addc]").forEach(btn=>btn.onclick=()=>openNew(btn.dataset.addc));$$("#congressList [data-linkseries]").forEach(btn=>btn.onclick=()=>openLinkSeries(btn.dataset.linkseries));$$("#congressList [data-delseries]").forEach(btn=>btn.onclick=()=>removeSeries(btn.dataset.delseries))
   /* Частичная перерисовка пересоздаёт динамические доменные контролы
      (.status-sel, .rm, .ed, .le, [data-addc], [data-delseries],
      [data-linkseries]). Вызывается отдельно от render(), поэтому блокировку

@@ -1,5 +1,5 @@
 // Auto-generated module: letters.js
-import { $, $$ } from "./dom.js";
+import { $, $$, dialog } from "./dom.js";
 import { icon } from "./icons.js";
 import { askOrientation } from "./printing.js";
 import { renderTasks } from "./render.js";
@@ -183,8 +183,8 @@ export function renderComposer(){
   $("#letterPreview").innerHTML=target?letterHTML(target.task,target.congress):"";
   let flag=$("#composerEditedFlag");if(flag)flag.hidden=!store.previewEdited}
 /** Смена конгресса. Разовая правка при этом теряется — поэтому спрашиваем. */
-export function selectTarget(congressId){
-  if(store.previewEdited&&!confirm(t("cong.docs.discard_edit")))return;
+export async function selectTarget(congressId){
+  if(store.previewEdited&&!(await dialog.confirm(t("cong.docs.discard_edit"),{danger:true})))return;
   store.previewCongressId=congressId;store.previewEdited=false;
   renderComposer()}
 /**

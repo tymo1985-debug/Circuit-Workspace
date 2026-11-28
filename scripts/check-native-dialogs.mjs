@@ -24,7 +24,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CEILING = {
   journal: 0,
   'pioneer-school': 62,
-  'congress-project': 30,
+  'congress-project': 0,
   'circuit-planner': 0,
   documents: 9,
   appointments: 1,

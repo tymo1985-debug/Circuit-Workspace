@@ -1,5 +1,5 @@
 // Auto-generated module: plan.js
-import { $, $$ } from "./dom.js";
+import { $, $$, dialog } from "./dom.js";
 import { t } from "./i18n.js";
 import { printFilename } from "./letters.js";
 import { printWithOrientation } from "./printing.js";
@@ -40,7 +40,7 @@ function doPrintPlan(html,orientation,lv,extra){
 
 export function printSelectedPlan(){
   let cols=$$("#printColumnsBox input:checked").map(x=>x.value);
-  if(!cols.length)return alert(t("cong.alert.column_required"));
+  if(!cols.length)return dialog.alert(t("cong.alert.column_required"));
   let orientation=$("#planOrientation").value;
   $("#printColumnsDialog").close();
   let html=planHTML(cols);
@@ -77,14 +77,14 @@ export function planFitRotate(){
   pending=null;
 }
 
-export function planFitZoom(){
+export async function planFitZoom(){
   if(!pending)return;
   let{html,orientation,fit}=pending;
   // точный масштаб, при котором план действительно уместится (0.995 — небольшой запас)
   let k=fitByZoom(html,orientation,fit.level);
   let effFont=fit.level.font*k;
   // честно предупреждаем, если ради одной страницы текст придётся сделать нечитаемым
-  if(k<0.7&&!confirm(t("cong.fit.too_small",{percent:Math.round(k*100),font:effFont.toFixed(1)})))return;
+  if(k<0.7&&!(await dialog.confirm(t("cong.fit.too_small",{percent:Math.round(k*100),font:effFont.toFixed(1)}))))return;
   $("#planFitDialog").close();
   doPrintPlan(html,orientation,fit.level,planZoomCSS("#printArea",k));
   pending=null;
@@ -101,7 +101,8 @@ export function planFitTwoPages(){
   // раз вторая страница разрешена — печатаем максимально читаемым размером,
   // который укладывается в две страницы, а не минимальным
   let f=fitPlanPages(html,orientation,2);
-  if(!f.fits&&f.pagesNeeded>2)alert(t("cong.fit.pages_needed",{pages:f.pagesNeeded}));
-  doPrintPlan(html,orientation,f.level);
   pending=null;
+  // Предупреждение — до окна печати, как раньше: печать после «ОК».
+  if(!f.fits&&f.pagesNeeded>2)dialog.alert(t("cong.fit.pages_needed",{pages:f.pagesNeeded})).then(()=>doPrintPlan(html,orientation,f.level));
+  else doPrintPlan(html,orientation,f.level);
 }

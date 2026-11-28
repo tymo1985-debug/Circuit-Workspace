@@ -1,4 +1,5 @@
 import { A } from "./state.js";
+import { dialog } from "./dom.js";
 import { isLetterable } from "./utils.js";
 import { letterHTML, snapshotLetter } from "./letters.js";
 import { t } from "./i18n.js";
@@ -8,7 +9,7 @@ import { t } from "./i18n.js";
    граница страницы могла разрезать строку пополам. Шрифт — общий шрифт PDF
    Noto Sans, обычный и настоящий жирный (Ф6 визуального аудита 24.10.2026;
    прежде — DejaVu одним начертанием, жирный рисовался обводкой контура). */
-const STACK={tag:"Конгрессы",FONTS:[],SETS: {batch:['../shared/vendor/jspdf.umd.min.js','../shared/fonts/noto-sans-pdf-regular.js','../shared/fonts/noto-sans-pdf-bold.js']},onError(){alert(t("cong.batch.pdf_failed"))}};
+const STACK={tag:"Конгрессы",FONTS:[],SETS: {batch:['../shared/vendor/jspdf.umd.min.js','../shared/fonts/noto-sans-pdf-regular.js','../shared/fonts/noto-sans-pdf-bold.js']},onError(){dialog.alert(t("cong.batch.pdf_failed"))}};
 /* Геометрия .letter-page (794×1123 px, поля 92/100/70) в пунктах A4: 1 px = 0,75 pt. */
 const PT=0.75,PAGE={width:595.28,height:841.89},PAD={top:92*PT,side:100*PT,bottom:70*PT};
 /* Тот же набор глифов, что в субсете шрифта: символ вне набора jsPDF молча
@@ -157,12 +158,12 @@ async function exportToZip(tasks,names){
 }
 export async function exportSeparatePdfs(){
   let tasks=(A()?.tasks||[]).filter(isLetterable);
-  if(!tasks.length){alert(t("cong.batch.no_letters"));return 0}
+  if(!tasks.length){dialog.alert(t("cong.batch.no_letters"));return 0}
   let names=batchPdfNames(tasks),handle=null,picker=typeof self.showDirectoryPicker==="function";
-  if(picker){try{handle=await self.showDirectoryPicker({mode:"readwrite",id:"congress-letter-pdfs"})}catch(err){if(err&&err.name==="AbortError")return 0;console.error("Конгрессы: папка для PDF не выбрана",err);alert(t("cong.batch.export_failed"));return 0}}
+  if(picker){try{handle=await self.showDirectoryPicker({mode:"readwrite",id:"congress-letter-pdfs"})}catch(err){if(err&&err.name==="AbortError")return 0;console.error("Конгрессы: папка для PDF не выбрана",err);dialog.alert(t("cong.batch.export_failed"));return 0}}
   try{
     let count=handle?await exportToDirectory(tasks,names,handle):await exportToZip(tasks,names);
-    alert(t(handle?"cong.batch.saved_folder":"cong.batch.saved_zip",{n:count}));return count;
-  }catch(err){console.error("Конгрессы: пакетный PDF не создан",err);alert(t("cong.batch.export_failed"));return 0}
+    dialog.alert(t(handle?"cong.batch.saved_folder":"cong.batch.saved_zip",{n:count}));return count;
+  }catch(err){console.error("Конгрессы: пакетный PDF не создан",err);dialog.alert(t("cong.batch.export_failed"));return 0}
 }
 export const _batchPdfTest={zipBlob,renderLetterPdf,exportToDirectory,exportToZip};

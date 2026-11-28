@@ -1,5 +1,5 @@
 // Auto-generated module: congress.js
-import { $ } from "./dom.js";
+import { $, dialog } from "./dom.js";
 import { render, renderCongresses } from "./render.js";
 import { A, applySeriesLinks, canLink, cloneTask, demo, matchSeriesTasks, newC, save, store } from "./state.js";
 import { esc, fmt, id } from "./utils.js";
@@ -10,12 +10,12 @@ const tr_ = t;
 
 export function populateSeriesSelect(selectEl,current){selectEl.innerHTML=`<option value="">${esc(t("cong.opt.no_series"))}</option>`+(store.st.series||[]).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join("");selectEl.value=current||""}
 export function openNewSeries(){$("#newSeriesName").value="";$("#newSeriesDialog").showModal()}
-export function createSeries(){let name=$("#newSeriesName").value.trim();if(!name)return alert(t("cong.alert.series_name_required"));store.st.series=store.st.series||[];let s={id:id(),name};store.st.series.push(s);save();$("#newSeriesDialog").close();renderCongresses();openNew(s.id)}
+export function createSeries(){let name=$("#newSeriesName").value.trim();if(!name)return dialog.alert(t("cong.alert.series_name_required"));store.st.series=store.st.series||[];let s={id:id(),name};store.st.series.push(s);save();$("#newSeriesDialog").close();renderCongresses();openNew(s.id)}
 export function openNew(presetSeriesId){let a=A();$("#newCongressName").value=a?a.name+t("cong.msg.copy_suffix"):t("cong.msg.new_congress");$("#newCongressPlace").value=a?.place||"";$("#newCongressDate").value=a?.date||"";$("#newCongressMode").value=a?"copyEmptyPeople":"demo";populateSeriesSelect($("#newCongressSeries"),presetSeriesId!=null?presetSeriesId:(a?.seriesId||""));$("#newCongressDialog").showModal()}
 export function createNew(){let a=A(),m=$("#newCongressMode").value,t=[];let seriesId=$("#newCongressSeries").value||null;
 // Общие задания живут внутри серии: связывать конгресс, который ни в какой
 // серии не состоит, не с чем. Диалог не закрываем — пусть поправят выбор.
-if(m==="copyLinked"&&(!a||!seriesId))return alert(tr_("cong.alert.linked_needs_series"));
+if(m==="copyLinked"&&(!a||!seriesId))return dialog.alert(tr_("cong.alert.linked_needs_series"));
 if(m==="copyLinked"&&a)t=a.tasks.map(x=>{let n=cloneTask(x,"full");if(canLink(x)){if(!x.linkId)x.linkId=id();n.linkId=x.linkId}return n});
 else if(m==="copyFull"&&a)t=a.tasks.map(x=>cloneTask(x,"full"));else if(m==="copyEmptyPeople"&&a)t=a.tasks.map(x=>cloneTask(x,"emptyPeople"));else if(m==="demo")t=demo();let letterFields=(m==="copyFull"||m==="copyEmptyPeople"||m==="copyLinked")&&a?{rehearsalDate:a.rehearsalDate,rehearsalTime:a.rehearsalTime,recordingDeadline:a.recordingDeadline,responseDeadline:a.responseDeadline}:null;newC($("#newCongressName").value||"Новый конгресс",$("#newCongressPlace").value,$("#newCongressDate").value,t,seriesId,letterFields);render();$("#newCongressDialog").close()}
 export function openCongressSettings(){let c=A();if(!c)return;$("#csName").value=c.name;$("#csPlace").value=c.place||"";$("#csDate").value=c.date||"";$("#csTheme").value=c.theme||"";$("#csLanguage").value=c.language||"";$("#csNotes").value=c.notes||"";$("#csRehearsalDate").value=c.rehearsalDate||"";$("#csRehearsalTime").value=c.rehearsalTime||"";$("#csRecordingDeadline").value=c.recordingDeadline||"";$("#csResponseDeadline").value=c.responseDeadline||"";populateSeriesSelect($("#csSeries"),c.seriesId||"");$("#congressSettingsDialog").showModal()}
@@ -39,7 +39,7 @@ const lsValue=(task,f)=>f==="participants"?(task.participants||[]).map(p=>p.name
 export function openLinkSeries(seriesId,baseId){
   let ser=(store.st.series||[]).find(x=>x.id===seriesId);if(!ser)return;
   let m=matchSeriesTasks(seriesId,baseId);
-  if(!m.base||m.congresses.length<2)return alert(tr_("cong.link.need_two"));
+  if(!m.base||m.congresses.length<2)return dialog.alert(tr_("cong.link.need_two"));
   lsRows=m.rows;lsSeriesId=seriesId;
   $("#lsTitle").textContent=tr_("cong.dlg.link_series",{series:ser.name});
   let sel=$("#lsBase");
@@ -77,5 +77,5 @@ export function applyLinkSeries(){
   lsRows.forEach((r,i)=>{if($("#ls-r"+i)?.checked){r.align=!!$("#ls-a"+i)?.checked;chosen.push(r)}});
   let n=applySeriesLinks(chosen);
   $("#linkSeriesDialog").close();render();
-  alert(tr_("cong.link.done",{n:n}));
+  dialog.alert(tr_("cong.link.done",{n:n}));
 }

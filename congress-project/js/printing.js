@@ -1,5 +1,5 @@
 // Auto-generated module: printing.js
-import { $ } from "./dom.js";
+import { $, dialog } from "./dom.js";
 import { store } from "./state.js";
 import { t } from "./i18n.js";
 
@@ -20,7 +20,7 @@ export function printWithOrientation(h, o, filename, margin, extraCSS, afterPrin
      ложной отметки. */
   if (typeof afterPrint === "function") {
     window.addEventListener("afterprint", () => {
-      setTimeout(() => { if (confirm(t("cong.confirm.letters_printed"))) afterPrint(); }, 50);
+      setTimeout(() => { dialog.confirm(t("cong.confirm.letters_printed")).then((yes) => { if (yes) afterPrint(); }); }, 50);
     }, { once: true });
   }
   $("#printArea").innerHTML = h;

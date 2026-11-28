@@ -20,6 +20,7 @@
 //    интерфейса, не данные). Устаревший архив не предлагается баннером, а
 //    подписывается в меню: «Обновить архив».
 import { t } from "./i18n.js";
+import { dialog } from "./dom.js";
 import { A, makeBackup, save, store } from "./state.js";
 import { isDegradedUI } from "./degraded.js";
 /* Цикл render.js ↔ этот файл безопасен: render() вызывается только из
@@ -164,7 +165,7 @@ async function backupFirst(labelKey) {
 async function removeFlow() {
   const c = A();
   if (!c || busy) return;
-  if (!confirm(tk("remove_confirm", { name: c.name }))) return;
+  if (!(await dialog.confirm(tk("remove_confirm", { name: c.name }), { danger: true }))) return;
   busy = true;
   const id = c.id, name = c.name;
   try {
@@ -197,7 +198,7 @@ async function restoreFlow(id) {
     const rec = await self.CWArchive.get(id);
     if (!rec || rec.module !== MODULE || rec.entity !== ENTITY || !rec.payload || !rec.payload.congress) throw codeError("missing");
     if ((store.st.congresses || []).some((x) => x.id === rec.payload.congress.id)) throw codeError("conflict");
-    if (!confirm(tk("restore_confirm", { name: rec.title }))) return;
+    if (!(await dialog.confirm(tk("restore_confirm", { name: rec.title })))) return;
     busy = true;
     if (isDegradedUI()) throw codeError("readonly");
     await backupFirst("cong.backup.before_archive_restore");

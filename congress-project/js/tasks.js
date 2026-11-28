@@ -1,5 +1,5 @@
 // Auto-generated module: tasks.js
-import { $, $$ } from "./dom.js";
+import { $, $$, dialog } from "./dom.js";
 import { icon } from "./icons.js";
 import { renderLists, renderTasks } from "./render.js";
 import { A, S, STATUSES, addList, cleanupLinks, cloneTask, linkCount, linkedEntries, makeBackup, propagateStatus, propagateTask, row, save, store, unlinkTask } from "./state.js";
@@ -10,7 +10,21 @@ import { t } from "./i18n.js";
 const tr_ = t;
 
 export function addTask(after,sec){let c=A();if(!c)return;let r=row(sec?{section:true,type:"Раздел",title:t("cong.msg.new_section"),recordingMedia:"",recordingKind:""}:{title:t("cong.msg.new_task"),participants:[{name:"",congregation:""}]});let i=c.tasks.findIndex(x=>x.id===after);c.tasks.splice(i>=0?i+1:c.tasks.length,0,r);store.sel=r.id;save();renderTasks();if(!sec)openEdit(r.id)}
-export function removeTask(id){if(!confirm(t("cong.confirm.delete_row")))return;makeBackup("cong.msg.before_task_delete");let c=A();c.tasks=c.tasks.filter(x=>x.id!==id);cleanupLinks();store.sel=c.tasks[0]?.id||null;save();renderTasks()}
+/* Удаление строки обратимо (аудит 09 U5-А): сразу, без вопроса, и «Отменить»
+   10 с — строка встаёт на прежнее место того же конгресса. cleanupLinks()
+   снимает linkId у партнёра, оставшегося в связке один, — поэтому
+   запоминаем всю связку и возвращаем её. Нет конгресса или id уже занят —
+   отказ без перезаписи. */
+function linkSnap(linkId){let out=[];if(linkId)(store.st.congresses||[]).forEach(c=>(c.tasks||[]).forEach(x=>{if(x.linkId===linkId)out.push([c.id,x.id])}));return out}
+export function removeTask(id){let c=A();if(!c)return;let i=c.tasks.findIndex(x=>x.id===id);if(i<0)return;
+  let task=c.tasks[i],cid=c.id,lid=task.linkId,links=linkSnap(lid);
+  makeBackup("cong.msg.before_task_delete");c.tasks=c.tasks.filter(x=>x.id!==id);cleanupLinks();store.sel=c.tasks[0]?.id||null;save();renderTasks();
+  dialog.undo(t("cong.undo.task_deleted"),()=>{
+    let cc=(store.st.congresses||[]).find(x=>x.id===cid);
+    if(!cc||(cc.tasks||[]).some(x=>x.id===id)){dialog.alert(t("cong.undo.failed"));return}
+    cc.tasks.splice(Math.min(i,cc.tasks.length),0,task);
+    if(lid)links.forEach(([k,tid])=>{let x=(store.st.congresses||[]).find(y=>y.id===k)?.tasks?.find(y=>y.id===tid);if(x)x.linkId=lid});
+    cleanupLinks();if(store.st.activeId===cid)store.sel=id;save();renderTasks()})}
 export function openEdit(id){store.editId=id;let t=A().tasks.find(x=>x.id===id);$("#eStatus").innerHTML=STATUSES.map(s=>`<option>${esc(s)}</option>`).join("");$("#eTime").value=tv(t.time);$("#quickTime").value="";$("#eNumber").value=t.number;$("#eTitle").value=t.title;$("#eType").value=t.type;$("#eKind").value=t.kind;$("#eDuration").value=t.duration;$("#eStatus").value=t.status||"Не назначено";$("#eConfirmed").value=String(!!t.confirmed);$("#eRehearsal").value=String(!!t.rehearsal);$("#eLetterSent").value=String(!!t.letterSent);$("#eLetterSentDate").value=t.letterSentDate||"";$("#eRecordingMedia").value=t.recordingMedia||"";$("#eRecordingKind").value=t.recordingKind||"";$("#eNotes").value=t.notes||"";renderTemplateSelect(t);drawParts(t.participants||[]);renderLinkBanner(t);renderEditSubtitle(t);syncEtToggles();$("#editDialog").showModal()}
 
 function templateName(tpl){return tpl.title||tpl.id}
@@ -74,5 +88,5 @@ export function renderLinkBanner(task){
   box.hidden=false;
   box.innerHTML=`<span class="link-banner-icon">${icon("link")}</span><span class="link-banner-text"><b>${esc(head)}</b><span>${esc(tr_("cong.link.banner_text",{n:linkCount(task.linkId),list:shown}))}</span></span><button type="button" class="light tiny" id="eUnlink">${esc(tr_("cong.btn.unlink"))}</button>`;
   hints.forEach(el=>el.hidden=false);
-  $("#eUnlink").onclick=()=>{if(!confirm(tr_("cong.confirm.unlink")))return;unlinkTask(task);save();renderTasks();renderLinkBanner(task)};
+  $("#eUnlink").onclick=async()=>{if(!(await dialog.confirm(tr_("cong.confirm.unlink"))))return;unlinkTask(task);save();renderTasks();renderLinkBanner(task)};
 }

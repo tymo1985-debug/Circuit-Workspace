@@ -18,6 +18,13 @@
   `docs/journal/i18n.md`.
 - **CSS вставляется строкой** из `plan-fit.js` и `printing.js` — при правке
   переменных помнить, что `check-css-vars.mjs` видит и этот CSS.
+- **Системных alert/confirm/prompt нет** (4.54.0, аудит 09 U5-А; храповик
+  `check-native-dialogs.mjs` = 0). Обёртка — `dialog` в `js/dom.js`:
+  `dialog.alert`, `await dialog.confirm(текст, { danger })` (без CWDialog —
+  «нет»), `dialog.undo(текст, вернуть)`. Обратимое удаление (строка — `removeTask`,
+  серия — `removeSeries`) — сразу и «Отменить»; полоса живёт в `body`, поэтому
+  из открытого модального окна (`showModal`) «Отменить» не нажать — там только
+  диалог (очистка списка, отвязка).
 - `letterLanguage` — язык **письма**, не интерфейса. Путать нельзя.
 - `settings.language` собственный, к общему слою не приведён: «язык документа»
   здесь ещё не подключён.
