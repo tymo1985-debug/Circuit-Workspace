@@ -161,10 +161,56 @@ const Schools = {
   canAnonymize(school) { return !!(school && school.archivedAt && !school.trashedAt && !school.anonymizedAt); },
 
   // Обезличить — только архивную, только вручную (решение Алекса). Необратимо.
+  // Снимки выданных писем школы в общем архиве документов удаляются целиком
+  // (аудит 09, R4, решение Алекса 28.11.2026) — ДО стирания: письма собраниям
+  // без метки школы узнаются по именам пионеров, которых потом уже не будет.
   async anonymize(schoolId) {
     const school = DB.schools().find((s) => s.id === schoolId);
     if (!this.canAnonymize(school)) throw new Error(T('ps.school.err.anonymize_archived'));
-    return DB.anonymizeSchool(schoolId);
+    const letters = await this.purgeLetters(schoolId, await this.pioneerIndex(schoolId));
+    const result = await DB.anonymizeSchool(schoolId);
+    return { ...result, letters };
+  },
+
+  // id и имена пионеров школы — для поиска её писем в архиве документов.
+  // Имена — только до стирания (withNames = false — повтор после обезличивания).
+  async pioneerIndex(schoolId, withNames = true) {
+    if (typeof Letters === 'undefined') return { ids: [], names: [] };
+    const dump = await DB.exportSchool(schoolId);
+    const rows = dump.students || [];
+    const sep = DB.SCOPE_SEP;
+    return {
+      // В копии школы ключи физические (<schoolId>|<id>), в снимках — короткие.
+      ids: rows.map((s) => {
+        const id = String((s && s.id) || '');
+        const at = id.indexOf(sep);
+        return at >= 0 ? id.slice(at + sep.length) : id;
+      }).filter(Boolean),
+      // Формула Students.fullName, но без заглушки «без имени»: она совпала бы
+      // с такой же заглушкой в письмах других школ.
+      names: withNames ? rows.map((s) => {
+        const v = (s && s.values) || {};
+        return `${v.lastName || ''} ${v.firstName || ''}`.trim();
+      }).filter(Boolean) : []
+    };
+  },
+
+  // Снимки писем школы в архиве документов: сколько (count) и удалить (purge).
+  async countLetters(schoolId, index) {
+    if (typeof Letters === 'undefined') return 0;
+    return (await Letters.schoolSnapshots(schoolId, index)).length;
+  },
+  async purgeLetters(schoolId, index) {
+    if (typeof Letters === 'undefined') return 0;
+    return Letters.purgeSchoolSnapshots(schoolId, index);
+  },
+
+  // Повтор при старте: копия хаба могла вернуть снимки уже обезличенных школ.
+  // Без имён — только надёжные признаки (id пионеров, метка школы).
+  async purgeAnonymizedLetters() {
+    let n = 0;
+    for (const s of DB.schools().filter((x) => this.isAnonymized(x))) n += await this.purgeLetters(s.id, await this.pioneerIndex(s.id, false));
+    return n;
   },
 
   // Дата окончательного удаления школы из корзины (или null).

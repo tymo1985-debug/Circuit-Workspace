@@ -222,13 +222,62 @@ const Letters = {
         edited: !!edited,
         ref: { module: this.MODULE, entity: ref.entity, id: ref.id },
         entityTitle: ref.title,
-        data: doc.data,
+        // Метка школы (аудит 09, R4): письма собраниям иначе к школе не
+        // привязать — по ней их удаляет обезличивание. В текст не попадает:
+        // подстановка уже сделана, data в архиве — только слепок.
+        data: Object.assign({}, doc.data || {}, { _school: this.currentSchoolId() }),
         reason: reason || 'manual'
       });
     } catch (error) {
       console.error('Letters.snapshot: снимок не сохранён', error);
       return null;
     }
+  },
+
+  currentSchoolId() {
+    const school = typeof DB !== 'undefined' && DB.currentSchool ? DB.currentSchool() : null;
+    return school ? school.id : '';
+  },
+
+  /**
+   * Снимки писем школы в общем архиве документов (аудит 09, R4; решение
+   * Алекса 28.11.2026 — при обезличивании школы удалять их целиком).
+   * Письмо школы узнаётся по метке data._school, по id пионера школы
+   * (index.ids; id уникальны и между школами — повторное приглашение
+   * заводит новый) и — для старых писем собраниям без метки — по
+   * совпадению имён из списка пионеров с именами школы (index.names).
+   * Имена собираются ДО стирания; без них (повтор после восстановления
+   * копии) работают только первые два признака.
+   * @param {{ids: string[], names: string[]}} index
+   * @returns {Promise<Array>} записи архива, ещё не удалённые
+   */
+  async schoolSnapshots(schoolId, index) {
+    if (!schoolId || !this.archiveAvailable()) return [];
+    const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const ids = new Set((index && index.ids) || []);
+    const known = new Set(((index && index.names) || []).map(norm).filter(Boolean));
+    const listed = (row) => {
+      const list = row.data && row.data.school && row.data.school.pioneerList;
+      if (typeof list === 'string' && list) return list.split('\n').map((line) => norm(line.replace(/^\s*\d+\.\s*/, '')));
+      const body = norm(row.body);
+      return [...known].filter((name) => body.includes(name));
+    };
+    const rows = await CWDocs.listAll({ module: this.MODULE });
+    return rows.filter((row) => {
+      const ref = row.ref || {};
+      const tag = row.data && row.data._school;
+      if (tag) return tag === schoolId;
+      if (ref.entity === this.INVITATION.entity) return ids.has(String(ref.id || ''));
+      if (ref.entity !== this.ELDERS.entity || !known.size) return false;
+      return listed(row).some((name) => known.has(name));
+    });
+  },
+
+  /** Удалить снимки писем школы. Возвращает число удалённых записей. */
+  async purgeSchoolSnapshots(schoolId, index) {
+    const rows = await this.schoolSnapshots(schoolId, index);
+    for (const row of rows) await CWDocs.remove(row.id);
+    return rows.length;
   },
 
   /**

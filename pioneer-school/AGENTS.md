@@ -69,6 +69,12 @@
   добавить в `KEEP_*`. Реестр `anonymizedSchools` (GLOBAL_META + localStorage
   `pioneer-school:anonymizedSchools`) — повтор при открытии базы после
   восстановления старой копии (`reapplyAnonymization`).
+- Снимки писем школы в `CWDocs` при обезличивании удаляются целиком
+  (1.33.0) — `Letters.schoolSnapshots`: метка `data._school` (пишет
+  `Letters.snapshotFor`), короткий id пионера школы в `ref.id`, у старых писем
+  собраниям — имена пионеров до стирания (`Schools.pioneerIndex`). Порядок:
+  снимки → стирание. Повтор при старте — `Schools.purgeAnonymizedLetters`
+  (без имён).
 - Проверка — `check-pioneer-schools.mjs` §7–8.
 
 ## Формуляр (Ф2, 14.11.2026) — инварианты

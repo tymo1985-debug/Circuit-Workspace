@@ -651,6 +651,8 @@ Object.keys(self.CW_MODULES || {}).forEach(function (key) {
     setPending(null);
     SHARE = false;
     shareBtn.hidden = true;
+    var shareNote = document.getElementById('backupShareNote');
+    if (shareNote) shareNote.hidden = true;
     document.getElementById('backupSaveAll').classList.add('cw-btn--primary');
     if (typeof CWErrors !== 'undefined' && CWErrors.note) CWErrors.note(e, 'hub:backup.share');
     renderState();
@@ -658,6 +660,8 @@ Object.keys(self.CW_MODULES || {}).forEach(function (key) {
   }
   if (shareBtn && SHARE) {
     shareBtn.hidden = false;
+    var shareNoteEl = document.getElementById('backupShareNote');
+    if (shareNoteEl) shareNoteEl.hidden = false;
     document.getElementById('backupSaveAll').classList.remove('cw-btn--primary');
     shareBtn.addEventListener('click', function () {
       var ready = pending && (Date.now() - pending.t < 60000) ? pending : null;

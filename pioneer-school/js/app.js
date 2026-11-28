@@ -2800,11 +2800,14 @@ async function openTrashConfirm(school) {
 // Подтверждение обезличивания (Ф4): цифры, что стирается и что остаётся.
 async function openAnonymizeConfirm(school) {
   const c = await DB.countSchool(school.id);
+  // Аудит 09, R4: снимки выданных писем школы удаляются вместе с обезличиванием.
+  const letters = await Schools.countLetters(school.id, await Schools.pioneerIndex(school.id)).catch(() => 0);
   openModal(`
     <h2>${esc(T('ps.school.anonymize_title', { school: Schools.label(school) + ' · ' + school.year }))}</h2>
     <ul class="ps-delete-counts">
       <li>${esc(T('ps.school.count_students', { n: c.students }))}</li>
       <li>${esc(T('ps.school.count_registrations', { n: c.registrations }))}</li>
+      ${letters ? `<li>${esc(T('ps.school.count_letters_removed', { n: letters }))}</li>` : ''}
     </ul>
     <p><b>${esc(T('ps.school.anonymize_removed_h'))}</b> ${esc(T('ps.school.anonymize_removed'))}</p>
     <p><b>${esc(T('ps.school.anonymize_kept_h'))}</b> ${esc(T('ps.school.anonymize_kept'))}</p>
@@ -2963,6 +2966,11 @@ async function initSchools() {
     const purged = await Schools.purgeExpired();
     if (purged) console.info('pioneer-school: удалено из корзины школ —', purged);
   } catch (error) { console.warn('pioneer-school: очистка корзины не удалась', error); }
+  // Аудит 09, R4: копия хаба могла вернуть снимки писем обезличенных школ.
+  // Фоном — запуск модуля этого не ждёт.
+  Schools.purgeAnonymizedLetters()
+    .then((n) => { if (n) console.info('pioneer-school: удалено снимков писем обезличенных школ —', n); })
+    .catch((error) => console.warn('pioneer-school: снимки писем обезличенных школ не удалены', error));
   if (typeof CWDirectory !== 'undefined') {
     // Справочник собраний — общий слой; без него карточка честно работает
     // с названием текстом (CWDirectory.ready остаётся false).

@@ -234,6 +234,49 @@
     }
   }
 
+  /* Аудит 09, B3. Окно модуля может быть занято вводом, когда «Обновить всё»
+     в хабе сменило его worker: открыт диалог или фокус в поле ввода.
+     Перезагрузка тогда стёрла бы набранный, но ещё не сохранённый текст.
+     Занятое окно ждёт: полоса «Обновление готово» с кнопкой «Перезагрузить»,
+     а сама перезагрузка — как только окно освободится. Сохранённые данные
+     от этого не зависят: CWPersist пишет их и при уходе со страницы. */
+  var NOT_TYPING = ['button', 'submit', 'reset', 'checkbox', 'radio', 'range', 'color', 'file', 'image', 'hidden'];
+  var DIALOGS = 'dialog[open], [role="dialog"], [aria-modal="true"], .modal:not([hidden]), .modal-overlay';
+  function visible(el) { return !!(el && el.getClientRects && el.getClientRects().length); }
+  function pageBusy() {
+    if (!doc) return false;
+    var a = doc.activeElement;
+    if (a && a !== doc.body) {
+      var tag = String(a.tagName || '').toLowerCase();
+      if (a.isContentEditable || tag === 'textarea' || tag === 'select') return true;
+      if (tag === 'input' && NOT_TYPING.indexOf(String(a.type || '').toLowerCase()) < 0) return true;
+    }
+    var open = doc.querySelectorAll(DIALOGS);
+    for (var i = 0; i < open.length; i++) {
+      if (open[i].id !== BAR_ID && visible(open[i])) return true;
+    }
+    return false;
+  }
+  var idleTimer = null;
+  function reloadNow() {
+    if (idleTimer) { global.clearInterval(idleTimer); idleTimer = null; }
+    reloading = true;
+    global.location.reload();
+  }
+  function reloadWhenIdle() {
+    if (reloading) return;
+    if (!pageBusy()) { reloadNow(); return; }
+    if (idleTimer) return;
+    showBar({
+      textKey: 'update.ready_reload',
+      textFallback: 'Обновление готово — страница перезагрузится, когда вы закончите',
+      onApply: reloadNow,
+      applyKey: 'update.reload',
+      applyFallback: 'Перезагрузить',
+    });
+    idleTimer = global.setInterval(function () { if (!pageBusy()) reloadNow(); }, 1500);
+  }
+
   /** Применить уже дождавшееся обновление своей страницы. Доступно только
       из hub-режима (кнопка «Обновить всё» зовёт это для scope хаба) — из
       silent-режима эта функция никогда не вызывается пользовательским
@@ -794,8 +837,10 @@
       nav.serviceWorker.addEventListener('controllerchange', function () {
         /* Первая установка: контроллера не было, перезагружать нечего. */
         if (!hadController || reloading) return;
-        reloading = true;
-        global.location.reload();
+        /* Хаб: обновление запустил сам пользователь — сразу. Окно модуля
+           (его worker сменило «Обновить всё» в хабе) — когда освободится. */
+        if (uiMode === 'hub') { reloading = true; global.location.reload(); return; }
+        reloadWhenIdle();
       });
 
       /* Регистрируем после load: до него страница ещё борется за сеть
