@@ -426,11 +426,11 @@
         if (prev && prev.payload) {
           const l = L.loss(prev.payload, env.payload, year);
           if (l.removed) throw codeError('removed');
-          if (l.lostWeeks + l.lostVisits > 0 && !root.confirm(t('arch_shrink_confirm', {
+          if (l.lostWeeks + l.lostVisits > 0 && !(await App.utils.confirm(t('arch_shrink_confirm', {
             year: App.utils.serviceYearLabel(year),
             aw: l.archivedWeeks, av: l.archivedVisits, cw: l.currentWeeks, cv: l.currentVisits,
             lost: l.lostWeeks + l.lostVisits,
-          }))) { if (btn) btn.disabled = false; return false; }
+          }), { danger: true }))) { if (btn) btn.disabled = false; return false; }
         }
         const rec = await root.CWArchive.put(env);
         App.utils.toast(t('arch_done', { year: App.utils.serviceYearLabel(year), rev: rec.revision }));
@@ -463,7 +463,7 @@
     async function removeYearFlow(year) {
       if (busy) return;
       const label = App.utils.serviceYearLabel(year);
-      if (!root.confirm(t('arch_remove_confirm', { year: label }))) return;
+      if (!(await App.utils.confirm(t('arch_remove_confirm', { year: label }), { danger: true }))) return;
       busy = true;
       try {
         if (!writable()) throw codeError('readonly');
@@ -504,7 +504,7 @@
         const label = App.utils.serviceYearLabel(year);
         if (yearHasContent(year)) { const e = codeError('conflict'); e.year = label; throw e; }
         busy = false;
-        if (!root.confirm(t('arch_restore_confirm', { year: label }))) return;
+        if (!(await App.utils.confirm(t('arch_restore_confirm', { year: label })))) return;
         busy = true;
         if (!writable()) throw codeError('readonly');
         await backupFirst('archive-restore');

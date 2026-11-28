@@ -25,14 +25,16 @@ const CEILING = {
   journal: 0,
   'pioneer-school': 62,
   'congress-project': 30,
-  'circuit-planner': 13,
+  'circuit-planner': 0,
   documents: 9,
   appointments: 1,
   archive: 1,
 };
 
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/.*$/gm, '$1');
-const CALL = /(^|[^\w.$])(?:window\.)?(alert|confirm|prompt)\s*\(/g;
+/* Через глобальный объект тоже: `root.confirm(` в archive-year.js Клиндария
+   прежний шаблон (только `window.`) не видел. */
+const CALL = /(^|[^\w.$])(?:(?:window|self|root|global|globalThis|top|parent)\.)?(alert|confirm|prompt)\s*\(/g;
 
 function files(dir) {
   const out = [];

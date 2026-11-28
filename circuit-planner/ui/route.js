@@ -780,7 +780,7 @@
     }
 
     /* R7: ЕДИНСТВЕННАЯ запись этого файла в канонический блоб. */
-    function applyDraft() {
+    async function applyDraft() {
       if (!draft || !draft.on) return;
       if (App.store.degraded || App.store.conflict) { App.utils.toast(t('msg_storage_readonly')); return; }
       const plan = applyPlan(calRows, rows);
@@ -793,7 +793,7 @@
       const msg = [t('route_apply_confirm', { n: plan.length }), '', ...lines]
         .concat(sent.length ? ['', t('route_apply_warn'), ...sent] : [])
         .concat(['', t('route_apply_restore')]).join('\n');
-      if (!window.confirm(msg)) return;
+      if (!(await App.utils.confirm(msg))) return;
       const applyScope = scope();
       try { App.store.flushNow('snapshot'); } catch (_) { /* не фатально */ }
       /* Аудит 03, P2-3 — тот же контракт, что у A5 (archive-year.js,

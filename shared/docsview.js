@@ -160,7 +160,12 @@
     bind: function (root, getRows, hooks) {
       if (!root) return function () {};
       hooks = hooks || {};
-      var confirmFn = hooks.confirm || function (message) { return global.confirm(message); };
+      /* Хук может ответить сразу (true/false) или обещанием — общий диалог
+         CWDialog асинхронный (аудит 09 U5). Своего хука нет — CWDialog,
+         если модуль его подключил, иначе окно браузера. */
+      var confirmFn = hooks.confirm || function (message) {
+        return global.CWDialog ? global.CWDialog.confirm(message, { danger: true }) : global.confirm(message);
+      };
 
       function onClick(event) {
         var copyBtn = event.target.closest('[data-cwdoc-copy]');
@@ -192,10 +197,11 @@
           return;
         }
 
-        if (!confirmFn(t('doc.confirm_delete_doc'))) return;
-        if (!global.CWDocs) return;
-        global.CWDocs.remove(doc.id).then(function () {
-          if (hooks.onRemoved) hooks.onRemoved(doc);
+        Promise.resolve(confirmFn(t('doc.confirm_delete_doc'))).then(function (yes) {
+          if (!yes || !global.CWDocs) return;
+          return global.CWDocs.remove(doc.id).then(function () {
+            if (hooks.onRemoved) hooks.onRemoved(doc);
+          });
         });
       }
 

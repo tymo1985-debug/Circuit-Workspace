@@ -98,9 +98,9 @@
         </div>
       </div>`;
     }).join('');
-    document.querySelectorAll('[data-restore-snapshot]').forEach((btn) => btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-restore-snapshot]').forEach((btn) => btn.addEventListener('click', async () => {
       const id = btn.dataset.restoreSnapshot;
-      if (!window.confirm(App.utils.t('history_restore_confirm'))) return;
+      if (!(await App.utils.confirm(App.utils.t('history_restore_confirm'), { danger: true }))) return;
       // Снимок лежит в базе — чтение асинхронно. Кнопку блокируем, чтобы
       // повторный клик не запустил второе восстановление поверх первого.
       btn.disabled = true;

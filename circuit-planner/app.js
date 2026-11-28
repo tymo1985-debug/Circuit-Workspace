@@ -646,6 +646,9 @@
       downloadBlob(blob, filename) {
         const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
       },
+      /** Общий диалог вместо window.confirm (аудит 09 U5, срез 2) → Promise<boolean>.
+       *  Нет CWDialog — «нет»: без согласия ничего не выполняется. */
+      confirm: (message, opts) => (self.CWDialog ? self.CWDialog.confirm(message, opts) : Promise.resolve(false)),
       toast(message) {
         if (!App.els.toastWrap) return; const el = document.createElement('div'); el.className = 'md-snackbar'; el.textContent = message; App.els.toastWrap.appendChild(el); setTimeout(() => el.remove(), 3500);
       },
@@ -1553,7 +1556,7 @@
        * здесь было бы легко и незаметно — «удалить все» унесло бы карточки
        * соседей молча, мимо только что принятого решения.
        */
-      deleteAllEventTemplates() {
+      async deleteAllEventTemplates() {
         const total = App.state.app.events.length;
         if (!total) return;
         const shared = [];
@@ -1563,7 +1566,7 @@
           });
         });
         if (shared.length) { App.ui.openEventDeleteModal({ eventId: null, name: '', modules: shared }); return; }
-        if (!window.confirm(App.utils.t('delete_all_events_confirm'))) return;
+        if (!(await App.utils.confirm(App.utils.t('delete_all_events_confirm'), { danger: true }))) return;
         this.performDeleteAllEvents('detach');
       },
 
@@ -1595,15 +1598,15 @@
        * расформировано» и «чищу свой календарь» выглядят одинаково, а значат
        * противоположное.
        *
-       * Никто больше карточку не знает — прежний одиночный `confirm()`,
+       * Никто больше карточку не знает — прежний одиночный вопрос (общий диалог),
        * лишнего экрана не появляется.
        */
-      deleteEventTemplate(eventId) {
+      async deleteEventTemplate(eventId) {
         const event = App.data.getEventById(eventId);
         if (!event) return;
         const others = App.shared.directory.otherSources(eventId);
         if (others.length) { App.ui.openEventDeleteModal({ eventId, name: event.name, modules: others }); return; }
-        if (!window.confirm(`${App.utils.t('delete_template_confirm')}: ${event.name}?`)) return;
+        if (!(await App.utils.confirm(`${App.utils.t('delete_template_confirm')}: ${event.name}?`, { danger: true }))) return;
         this.performEventDelete(eventId, 'detach');
       },
 
@@ -1664,7 +1667,7 @@
         App.state.calendarEditingTarget = { mode: 'edit', source: item.source, refId: item.refId };
         App.ui.openCalendarEditor(item, true);
       },
-      saveCalendarEditor() {
+      async saveCalendarEditor() {
         const eventId = App.els.editorEventSelect?.value || ''; const start = App.els.editorStart?.value || ''; const end = App.els.editorEnd?.value || ''; const note = App.els.editorNoteInput?.value.trim() || '';
         const resultNote = App.els.editorResultInput?.value.trim() || '';
         const flagsInput = { f302: !!App.els.editorFlagS302?.checked, letter: !!App.els.editorFlagLetter?.checked };
@@ -1682,7 +1685,7 @@
           });
           if (conflict) {
             const cTitle = conflict.title || App.data.getEventById(conflict.eventId)?.name || '';
-            if (!window.confirm(`${App.utils.t('conflict_warning')}\n\n${cTitle}: ${App.utils.prettyDate(conflict.start)} — ${App.utils.prettyDate(conflict.end)}\n\n${App.utils.t('conflict_proceed')}`)) return;
+            if (!(await App.utils.confirm(`${App.utils.t('conflict_warning')}\n\n${cTitle}: ${App.utils.prettyDate(conflict.start)} — ${App.utils.prettyDate(conflict.end)}\n\n${App.utils.t('conflict_proceed')}`))) return;
           }
         }
         if (target.mode === 'edit' && target.source === 'entry') {
@@ -1775,17 +1778,17 @@
         if (!file) return;
         const reader = new FileReader();
         reader.onerror = () => { clear(); App.utils.toast(App.utils.t('import_failed')); };
-        reader.onload = () => {
+        reader.onload = async () => {
           let parsed;
           try { parsed = JSON.parse(String(reader.result || '{}')); } catch (error) { clear(); App.utils.toast(App.utils.t('import_failed')); return; }
           clear();
           if (parsed && window.CWBackup && parsed.format === window.CWBackup.FORMAT) {
-            if (window.confirm(App.utils.t('restore_in_hub'))) window.location.href = '../index.html#backupCard';
+            if (await App.utils.confirm(App.utils.t('restore_in_hub'))) window.location.href = '../index.html#backupCard';
             return;
           }
           const isSync = !!parsed && parsed.schema === 'service-year-planner-sync-v1';
           const raw = isSync ? (parsed.payload || parsed.app || {}) : parsed;
-          if (!window.confirm(App.utils.t('restore_confirm'))) return;
+          if (!(await App.utils.confirm(App.utils.t('restore_confirm'), { danger: true }))) return;
           Promise.resolve(App.store.checkpointNow('pre-import')).catch(() => null).then(() => {
             try {
               App.state.app = App.store.migrate(raw);
@@ -1824,10 +1827,12 @@
       /** Сброс: подтверждение → копия → контрольная точка → сброс. Отменяется
        *  через «Историю изменений»; отправитель, тексты и архив не затрагиваются. */
       resetAppSafely() {
-        if (!window.confirm(App.utils.t('reset_confirm2'))) return Promise.resolve(false);
-        return this.backupModule()
-          .then(() => Promise.resolve(App.store.checkpointNow('pre-reset')).catch(() => null))
-          .then(() => { this.resetApp(); return true; });
+        return App.utils.confirm(App.utils.t('reset_confirm2'), { danger: true }).then((yes) => {
+          if (!yes) return false;
+          return this.backupModule()
+            .then(() => Promise.resolve(App.store.checkpointNow('pre-reset')).catch(() => null))
+            .then(() => { this.resetApp(); return true; });
+        });
       },
       resetApp() { App.state.app = App.store.createDefaultData(); const sy = App.utils.getServiceYearForDate(new Date()); App.data.addServiceYear(sy); App.store.save(); App.ui.renderAll(); App.utils.toast(App.utils.t('app_reset')); },
       openPdf() { if (App.els.pdfModal) App.els.pdfModal.hidden = false; },
@@ -2951,7 +2956,7 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
         if (App.els.plannerPreview) App.els.plannerPreview.textContent = '';
         this.openModal(App.els.plannerModal);
       },
-      applyAutoPlan() {
+      async applyAutoPlan() {
         const startIso = App.els.plannerStartInput?.value, endIso = App.els.plannerEndInput?.value;
         const rs = App.utils.parseLocalDate(startIso), re = App.utils.parseLocalDate(endIso);
         if (!rs || !re || rs > re) return App.utils.toast(App.utils.t('wrong_end_date'));
@@ -3044,7 +3049,7 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
         const summary = assignments.map((a) => `${a.event?.name}: ${App.utils.prettyDate(a.start)} — ${App.utils.prettyDate(a.end)}`).join('\n');
         const clusterNote = tours.length ? '\n\n' + App.utils.tn('tours_grouped', Math.max(tours.length, clusters.length), { count: Math.max(tours.length, clusters.length) }) : '';
         const uncodedNote = uncoded ? '\n' + App.utils.t('uncoded_note', { count: uncoded }) : '';
-        if (!window.confirm(`${App.utils.t('planner_confirm')} (${assignments.length}):${uncodedNote}\n\n${summary}${clusterNote}`)) return;
+        if (!(await App.utils.confirm(`${App.utils.t('planner_confirm')} (${assignments.length}):${uncodedNote}\n\n${summary}${clusterNote}`))) return;
         assignments.forEach((a) => App.state.app.entries.push({ id: App.utils.uid('entry'), eventId: a.eventId, start: a.start, end: a.end, title: a.event?.name || '', note: '', flags: { f302: false, letter: false }, resultNote: '', source: 'entry' }));
         App.store.save();
         this.closeModal(App.els.plannerModal);
@@ -3057,7 +3062,7 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
           const days = last ? Math.floor((Date.now() - last.getTime()) / 86400000) : Infinity;
           if (days >= 7) {
             const label = last ? App.utils.t('backup_overdue', { days }) : App.utils.t('backup_never');
-            if (window.confirm(`${label}\n\n${App.utils.t('backup_prompt')}`)) App.actions.downloadBackup();
+            App.utils.confirm(`${label}\n\n${App.utils.t('backup_prompt')}`).then((yes) => { if (yes) App.actions.downloadBackup(); });
           }
         } catch (_) {}
       },
@@ -3952,7 +3957,7 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
                 App.utils.toast(App.utils.t('docs_deleted'));
                 App.ui.renderVisitDocs();
               },
-              confirm: (message) => window.confirm(message),
+              confirm: (message) => App.utils.confirm(message, { danger: true }),
             });
         });
       },
@@ -4863,7 +4868,7 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
         const entry = App.state.app.entries.find((e) => e.id === App.state.letterEntryId);
         if (!entry) return;
         const event = App.data.getEventById(entry.eventId);
-        if (!window.confirm(App.utils.t('letter_reset_confirm'))) return;
+        if (!(await App.utils.confirm(App.utils.t('letter_reset_confirm'), { danger: true }))) return;
         /* «Текущий текст по умолчанию» = то, что сейчас в «Документах». */
         if (self.CWTemplates && self.CWTemplates.reload) { try { await self.CWTemplates.reload(); } catch (e) { /* остаётся прежний кэш */ } }
         delete entry.emailBody;
@@ -4878,9 +4883,10 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
         const oldLang = App.ui.emailLangOf(entry, event);
         const newLang = e.target.value;
         if (newLang === oldLang) return;
-        if (entry.emailBody && !App.ui.emailBodyIsDefault(entry, event) && !window.confirm(App.utils.t('letter_reset_confirm'))) {
+        if (entry.emailBody && !App.ui.emailBodyIsDefault(entry, event)) {
           e.target.value = oldLang;
-          return;
+          if (!(await App.utils.confirm(App.utils.t('letter_reset_confirm'), { danger: true }))) return;
+          e.target.value = newLang;
         }
         if (self.CWTemplates && self.CWTemplates.reload) { try { await self.CWTemplates.reload(); } catch (err) { /* прежний кэш */ } }
         const oldSubject = App.ui.buildLetterSubject(entry, event, oldLang);

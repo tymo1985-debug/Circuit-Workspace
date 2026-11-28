@@ -210,8 +210,12 @@ ok('проект с письмами не защищается', (await pj.evalu
 await pj.goto('about:blank');
 await pj.goto(projUrl, { waitUntil: 'load' });
 await pj.waitForSelector('#projectDocs [data-cwdoc-remove]');
-while (await pj.locator('#projectDocs [data-cwdoc-remove]').count()) {
-  await pj.click('#projectDocs [data-cwdoc-remove] >> nth=0'); await settle(pj, 500);
+/* Подтверждение — общий диалог (асинхронный): следующий клик — только после
+   того, как диалог закрыт и карточка ушла из списка. */
+for (let n; (n = await pj.locator('#projectDocs [data-cwdoc-remove]').count());) {
+  await pj.click('#projectDocs [data-cwdoc-remove] >> nth=0');
+  await pj.waitForFunction((k) => !document.querySelector('dialog.cw-dialog') && document.querySelectorAll('#projectDocs [data-cwdoc-remove]').length < k, n);
+  await settle(pj, 200);
 }
 ok('письма удалены из истории', (await docCount(ids.p)) === 0);
 await pj.evaluate(() => CWJournal.protection.unlock('живая фраза J9b 2026'));

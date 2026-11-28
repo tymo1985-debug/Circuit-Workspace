@@ -62,7 +62,7 @@ ok(!/\.start\s*=(?!=)|\.end\s*=(?!=)|App\.state\.app\.entries/.test(code.replace
 ok(/checkpointNow\('route-apply'\)[\s\S]*App\.store\.save\(/.test(applyFn), 'R7: контрольная точка истории до записи');
 ok(/checkpointNow\('route-apply'\)[\s\S]*\.then\(\(snapshotId\) => \{\s*if \(!snapshotId\) \{[^}]*route_apply_no_backup[^}]*return; \}/.test(applyFn), 'P2-3: без снятой контрольной точки даты не трогаются');
 for (const k of ['route_apply_no_backup']) ok(dict.split(`'cp.${k}':`).length - 1 === 5, `ключ cp.${k} во всех 5 языках`);
-ok(/window\.confirm\(msg\)/.test(applyFn) && applyFn.indexOf('window.confirm') < applyFn.indexOf('checkpointNow'), 'R7: подтверждение до любой записи');
+ok(/await App\.utils\.confirm\(msg\)/.test(applyFn) && applyFn.indexOf('App.utils.confirm') < applyFn.indexOf('checkpointNow'), 'R7: подтверждение (общий диалог) до любой записи');
 ok(/App\.store\.degraded \|\| App\.store\.conflict/.test(applyFn), 'R7: режим только для чтения/конфликт — запрет');
 ok(/stale/.test(applyFn) && /e\.start !== c\.from\.start/.test(applyFn), 'R7: проверка «календарь не изменился» перед записью');
 ok(!/flags\s*=|\.f302\s*=|\.letter\s*=|eventId\s*=/.test(applyFn) && /e\.start = c\.to\.start; e\.end = c\.to\.end;/.test(applyFn), 'R7: меняются только даты, собрание и флажки не трогаются');

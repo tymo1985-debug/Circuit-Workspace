@@ -61,6 +61,10 @@
 - **PIN удалён** (21.10.2026, решение Алекса): ни экрана блокировки, ни
   настройки. `init()` один раз снимает прежний `localStorage['syp-pin-hash']`.
   Не возвращать без отдельного решения.
+- **Системных alert/confirm/prompt нет** (9.127.0, аудит 09 U5; храповик
+  `check-native-dialogs.mjs` = 0). Вопрос — `await App.utils.confirm(текст,
+  { danger })` → `CWDialog.confirm` (`shared/dialog.js`); без него — «нет».
+  Вызовы стали асинхронными: обработчики — `async`, проверка до любой записи.
 - **Ключ данных** — `service-year-planner-v9-4-2`. Менять только с миграцией.
 - **CSS календаря инжектируется строкой** из `ensureCalendarViewStyles()` —
   `check-css-vars.mjs` разбирает JS как текст именно из-за этого.
