@@ -15,7 +15,7 @@
  *
  * ЧТО НЕ БЛОКИРУЕТСЯ: навигация, печать, экспорт, просмотр писем, просмотр
  * архива документов, список копий, смена языка и темы, установка PWA,
- * сворачивание панели. Ни одно из этого не пишет в `store.st`.
+ * переключение разделов. Ни одно из этого не пишет в `store.st`.
  */
 import { $, $$ } from './dom.js';
 
@@ -43,10 +43,10 @@ const MUTATING_IDS = [
 /* Контролы, которые ЯВНО остаются рабочими. Список нужен не механизму, а
    человеку: он фиксирует намерение и ловит случайное расширение блокировки.
    'exportBtn', 'downloadBackupBtn', 'printPlanBtn', 'printLetterBtn',
-   'orientationPrintBtn', 'allLettersBtn', 'lettersPrintAllBtn', 'lettersModeBtn',
-   'printMenuBtn', 'toolsMenuBtn', 'congressMoreBtn', 'mCongressBtn', 'mMoreBtn',
+   'orientationPrintBtn', 'allLettersBtn', 'lettersPrintAllBtn', '[data-screen]',
+   'printMenuBtn', 'congressMoreBtn', 'mCongressBtn', 'mMoreBtn',
    'docsArchiveBtn', 'openDocumentsBtn', 'previewTemplateBtn', 'composerCopyBtn',
-   'checkProgramBtn', 'programHintBtn', 'sidebarToggleBtn', 'installBtn',
+   'checkProgramBtn', 'programHintBtn', 'installBtn',
    'planFit*Btn', 'matchCloseBtn' */
 
 /* Поля ввода доменных данных. Кнопки сохранения заблокировать мало: человек

@@ -63,7 +63,11 @@ await page.goto(BASE + '/congress-project/index.html', { waitUntil: 'load' });
 await page.waitForFunction(() => !!window.CWDialog && !!document.getElementById('newCongressBtn'));
 await settle(800);
 
+/* Список конгрессов и кнопки создания — в выпадашке панели выбора (U2). */
+const openPicker = async () => { if (await page.locator('#mCongressMenu').isHidden()) await page.click('#mCongressBtn'); };
+
 console.log('\n1. Конгресс из шаблона');
+await openPicker();
 await page.click('#newCongressBtn');
 await page.fill('#newCongressName', 'Живой конгресс U5');
 await page.selectOption('#newCongressMode', 'demo');
@@ -89,6 +93,7 @@ const persisted = await page.evaluate(() => new Promise((r) => setTimeout(r, 700
 ok('возврат записан в хранилище', persisted === n0, persisted);
 
 console.log('\n3. Серия — удаление и «Отменить»');
+await openPicker();
 await page.click('#newSeriesBtn');
 await page.fill('#newSeriesName', 'Серия U5');
 await page.click('#createSeriesBtn');
@@ -98,6 +103,7 @@ await page.evaluate(() => { const d = document.getElementById('newCongressDialog
 const seriesCount = () => page.locator('#congressList [data-delseries]').count();
 const s0 = await seriesCount();
 ok('серия создана', s0 === 1, s0);
+await openPicker();
 await page.locator('#congressList [data-delseries]').first().click();
 await settle(300);
 ok('серия удалена сразу', (await seriesCount()) === 0 && cw.length === 0);
@@ -112,6 +118,24 @@ await settle(400);
 ok('спросил общий диалог', cw.length === 1 && cw[0].type === 'confirm' && /Живой конгресс U5/.test(cw[0].message), JSON.stringify(cw));
 ok('«Отмена» — конгресс на месте', (await rows()) === n0);
 
+console.log('\n4а. Разделы модуля (U2)');
+const shown = (name) => page.evaluate((n) => [...document.querySelectorAll('[data-screen-panel]')].filter((p) => !p.hidden).map((p) => p.dataset.screenPanel).join() === n, name);
+ok('боковая панель на широком экране', await page.locator('#congScreens').isVisible() && await page.locator('#congScreensBottom').isHidden());
+ok('в шапке нет кнопок с подписью', (await page.locator('.md-topbar-v2__actions span[data-i18n]:visible').count()) === 0);
+await page.click('#congScreens [data-screen="letters"]');
+ok('«Письма» — раздел со списком писем', (await shown('letters')) && (await page.locator('#lettersList .letter-row').count()) > 0);
+ok('плавающая «Задание» вне «Программы» скрыта', await page.locator('#mAddTaskBtn').isHidden());
+await page.click('#congScreens [data-screen="directory"]');
+ok('«Справочник» — три справочника', (await shown('directory')) && await page.locator('#typesBtn').isVisible());
+await page.click('#typesBtn');
+await settle(300);
+ok('справочник открывается тем же окном', await page.locator('#listDialog').evaluate((d) => d.open));
+await page.evaluate(() => document.getElementById('listDialog').close());
+await page.click('#congScreens [data-screen="settings"]');
+ok('«Настройки» — конгресс, шаблон письма и данные', (await shown('settings')) && await page.locator('#letterSettingsBtn').isVisible() && await page.locator('#resetAppBtn').isVisible());
+await page.click('#congScreens [data-screen="program"]');
+ok('назад в «Программу»', (await shown('program')) && (await page.locator('#congScreens [aria-current="page"]').getAttribute('data-screen')) === 'program');
+
 console.log('\n5. Телефон: полоса «Отменить» над навигацией');
 await page.setViewportSize({ width: 430, height: 900 });
 await settle(500);
@@ -122,6 +146,14 @@ ok('на телефоне полоса видна', await page.locator('.cw-toas
 await page.click('.cw-toast .cw-toast__action');
 await settle(300);
 ok('и «Отменить» работает', (await rows()) === n0);
+ok('на телефоне — нижняя панель разделов', await page.locator('#congScreensBottom').isVisible() && await page.locator('#congScreens').isHidden());
+await page.click('#congScreensBottom [data-screen="letters"]');
+ok('нижняя панель переключает раздел', await shown('letters'));
+const fabOverNav = await page.evaluate(() => { const f = document.getElementById('mAddTaskBtn').getBoundingClientRect(); const n = document.getElementById('congScreensBottom').getBoundingClientRect(); return { f, n }; });
+await page.click('#congScreensBottom [data-screen="program"]');
+const fab = await page.evaluate(() => { const f = document.getElementById('mAddTaskBtn').getBoundingClientRect(); const n = document.getElementById('congScreensBottom').getBoundingClientRect(); return f.bottom <= n.top; });
+ok('плавающая кнопка над нижней панелью', fab, JSON.stringify(fabOverNav.n));
+await page.screenshot({ path: '/tmp/congress-u2-phone.png' });
 
 console.log('\n6. Без системных окон');
 ok('системных alert/confirm/prompt не было', native === 0, native);

@@ -123,9 +123,11 @@ html, body {
   max-width: 100%;
   overflow-x: clip
 }
+/* Одна колонка: слева теперь разделы модуля (.md-sidenav, U2), а список
+   конгрессов — в выпадашке панели выбора (.mobile-bar). */
 .layout {
   display: grid;
-  grid-template-columns: 290px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding: 16px;
   max-width: 100%
@@ -136,14 +138,6 @@ html, body {
   border-radius: var(--md-radius-lg);
   padding: 16px;
   min-width: 0
-}
-/* Колонка ниже шапки на высоту окна МИНУС поля .layout (16 + 16): без
-   вычета пустой экран прокручивался на 32 px (визуальный аудит, Д6). */
-.sidebar {
-  height: calc(100vh - var(--cw-topbar-h) - 32px);
-  position: sticky;
-  top: calc(var(--cw-topbar-h) + 16px);
-  overflow: auto
 }
 .workspace {
   min-width: 0;
@@ -1127,14 +1121,8 @@ dialog {
 }
 @media(max-width:1100px) {
   .layout {
-    grid-template-columns: 1fr;
     padding: 12px;
     gap: 12px
-  }
-  .sidebar {
-    position: static;
-    height: auto;
-    max-height: 340px
   }
 }
 @media(max-width:900px) {
@@ -1743,7 +1731,7 @@ dialog {
 }
 @media print {
   .md-topbar-v2, .layout, dialog::backdrop, .modal-head, .error-box, #planMeasure,
-  .mobile-bar, .mobile-fab, .sheet, .mobile-menu {
+  .mobile-bar, .mobile-fab, .sheet, .mobile-menu, .cong-screens {
     display: none !important
   }
   dialog[open] {
@@ -1839,7 +1827,6 @@ dialog {
   /* Аудит 07: на телефоне — короткое название модуля и кнопка письма
      кружком 44px (подпись «Письмо» здесь и так скрыта), иначе заголовок
      сжимался до «Конгре…». */
-  #letterSettingsBtn { width: 44px; min-width: 44px; padding: 0; justify-content: center }
 }
 .md-topbar-v2__title .title-short { display: none }
 @media (max-width:600px) {
@@ -1910,29 +1897,17 @@ dialog {
    панель действий программы) переносит js/mobile.js — здесь только внешний
    вид и то, что на широком экране всей этой оболочки не существует.
    ═══════════════════════════════════════════════════════════════════════ */
-.mobile-bar, .mobile-fab, .sheet, .mobile-menu { display: none }
-/* Кнопка сворачивания сайдбара имеет смысл только там, где сайдбар вообще
-   бывает, — на ≤1100px его нет ни в одном состоянии. */
-.sidebar-toggle { display: none }
+.mobile-fab, .sheet, .mobile-menu { display: none }
 
 .no-part__text { display: none }
 
 /* ══ ОБОЛОЧКА С ПАНЕЛЬЮ ═════════════════════════════════════════════════════
-   Панель с текущим конгрессом и выпадающий список конгрессов. Узлы (сам
-   список, поля конгресса, панель действий) переносит js/mobile.js — здесь
-   только внешний вид.
+   Панель с текущим конгрессом и выпадающий список конгрессов. Поля конгресса и
+   панель действий на телефоне переносит в лист js/mobile.js — здесь только
+   внешний вид.
 
-   ГДЕ ЭТО ВКЛЮЧАЕТСЯ. Раньше — только на телефоне. Теперь у оболочки три
-   состояния, и правила ниже описывают вид панели один раз, а включают её
-   два разных гейта (ниже по файлу):
-     • ≤1100px — всегда. Две колонки на такой ширине не помещаются, а прежняя
-       раскладка клала список конгрессов полосой на всю ширину поверх
-       программы, с собственным скроллом внутри страницы.
-     • >1100px — по кнопке сворачивания в шапке (body[data-collapsed="1"]).
-       Сайдбар остаётся раскладкой по умолчанию: на широком экране постоянный
-       обзор серии полезнее, чем +306px таблице.
-   Поэтому здесь нет ни одного `display` — только оформление. Оболочка
-   невидима, пока гейт её не включил.
+   С U2 (4.55.0) панель видна на любой ширине: список конгрессов живёт
+   только в её выпадашке, место слева занимают разделы модуля.
    ═══════════════════════════════════════════════════════════════════════ */
 /* Панель прилипает под шапкой модуля: название конгресса должно быть
    видно всегда — это единственное, что отвечает на вопрос «а какую
@@ -1945,7 +1920,7 @@ dialog {
   /* Ниже шапки: при равных z-index полоса, стоящая позже в DOM, ложилась
      поверх меню «⋮» шапки и прятала его первые пункты. */
   z-index: calc(var(--cw-z-topbar) - 1);
-  padding: 8px;
+  padding: 8px 16px;
   background: var(--md-surface);
   border-bottom: 1px solid var(--md-outline-variant)
 }
@@ -2011,7 +1986,7 @@ dialog {
 .mobile-menu {
   position: absolute;
   top: 100%;
-  left: 8px;
+  left: 16px;
   width: 340px;
   max-width: calc(100% - 16px);
   z-index: 25;
@@ -2051,44 +2026,25 @@ dialog {
   box-shadow: inset 3px 0 0 var(--md-primary)
 }
 
-/* ── Гейты видимости панели ────────────────────────────────────────────────
-   .layout на ≤1100px уже одноколоночный (медиазапрос выше), поэтому там
-   переопределять сетку не нужно — только показать панель. */
-@media(max-width:1100px) {
-  .mobile-bar {
-    display: flex
-  }
-  .mobile-menu:not([hidden]) {
-    display: block
-  }
+/* ── Панель выбора конгресса видна всегда (U2) ─────────────────────────────
+   Прежние гейты (≤1100px и свёрнутый сайдбар на широком экране) сняты:
+   сайдбара со списком больше нет ни на какой ширине. */
+.mobile-bar {
+  display: flex
 }
-/* Свёрнутое состояние на широком экране. Атрибут ставит js/mobile.js после
-   чтения localStorage; до этого момента виден сайдбар — то есть раскладка
-   по умолчанию, а не мигание панелью. */
-@media(min-width:1101px) {
-  .sidebar-toggle {
-    display: inline-flex
-  }
-  body[data-collapsed="1"] .layout {
-    grid-template-columns: minmax(0, 1fr)
-  }
-  body[data-collapsed="1"] .mobile-bar {
-    display: flex;
-    padding: 8px 16px
-  }
-  body[data-collapsed="1"] .mobile-menu:not([hidden]) {
-    display: block
-  }
-  body[data-collapsed="1"] .mobile-menu {
-    left: 16px
-  }
+.mobile-menu:not([hidden]) {
+  display: block
 }
 
 /* ── Только узкий экран: лист действий и плавающая кнопка ─────────────────── */
 @media(max-width:680px) {
   /* На телефоне выпадашка занимает всю ширину: 340px оставили бы пустую
      полосу справа, а список выбора должен быть максимально нажимаемым. */
+  .mobile-bar {
+    padding: 8px
+  }
   .mobile-menu {
+    left: 8px;
     right: 8px;
     width: auto;
     max-width: none
@@ -2110,7 +2066,9 @@ dialog {
     gap: 8px;
     position: fixed;
     right: 14px;
-    bottom: 16px;
+    /* Над нижней панелью разделов (U2) — она же резервирует 80px снизу у
+       body; полоса обновления (shared/update.js) ложится на ту же высоту. */
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
     z-index: 30;
     padding: 14px 18px;
     border: 0;
@@ -2119,12 +2077,6 @@ dialog {
     color: var(--md-on-primary-container);
     font: 500 14px/1 var(--md-font-family);
     box-shadow: var(--md-elevation-3)
-  }
-  /* Полоса «Доступна новая версия» (shared/update.js) фиксирована внизу и
-     на узком экране занимает почти всю ширину — кнопка ушла бы под неё.
-     Правило локальное: общий слой ради этого не трогаем. */
-  body:has(#cwUpdateBar) .mobile-fab {
-    bottom: 92px
   }
   /* Последняя карточка не должна прятаться под кнопкой. */
   .workspace {
@@ -2334,3 +2286,44 @@ label.md-menu__item { flex-direction: row; font-weight: 400; color: var(--md-on-
   margin: 0;
   padding: 0
 }
+
+/* ══ РАЗДЕЛЫ МОДУЛЯ (аудит 09, U2) ═════════════════════════════════════════
+   Программа · Письма · Справочник · Настройки. Боковая (.md-sidenav) и
+   нижняя (.md-bottomnav) панели — общие компоненты, граница 900px задана
+   там же; переключение — js/screens.js. Здесь только то, что свойственно
+   Конгрессам. */
+.cong-main { min-width: 0 }
+/* У .workspace свой display:flex — без этого правила атрибут hidden
+   раздела не сработал бы. */
+[data-screen-panel][hidden] { display: none }
+/* Лист действий программы и плавающая «Задание» — только в «Программе». */
+body[data-screen]:not([data-screen="program"]) .mobile-bar__more,
+body[data-screen]:not([data-screen="program"]) .mobile-fab { display: none !important }
+
+/* Пункты разделов «Справочник» и «Настройки»: строка с иконкой, как пункт
+   меню, но в потоке страницы — бывшие пункты меню «Инструменты» и кнопки
+   шапки (те же элементы и идентификаторы, обработчики в js/main.js). */
+.cong-list { display: grid; gap: 4px }
+/* Через .cong-list: у <label> («Импорт JSON») в модуле своя раскладка
+   столбиком, одного класса мало, чтобы её перебить. */
+.cong-list .cong-list__item {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; min-height: 48px; padding: 0 16px;
+  border: 0; border-radius: var(--md-radius-md);
+  background: transparent; color: var(--md-on-surface);
+  font: 500 14px/20px var(--md-font-family); letter-spacing: 0.1px;
+  flex-direction: row; justify-content: flex-start;
+  text-align: left; cursor: pointer; text-decoration: none
+}
+.cong-list__item:hover { background: var(--md-surface-container-high) }
+.cong-list__item:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px }
+.cong-list__item:disabled { opacity: .38; cursor: default; background: transparent }
+.cong-list__item .icon { flex: 0 0 auto; width: 20px; height: 20px; color: var(--md-on-surface-variant) }
+.cong-list .cong-list__item--danger, .cong-list__item--danger .icon { color: var(--md-error) }
+.cong-list__item.hidden { display: none }
+/* Без конгресса править нечего — его настройки не показываем. */
+body.cong-empty #congressSettingsBtn { display: none }
+/* «⋮» шапки теперь заводит shared/nav.js (своего меню инструментов нет):
+   его значок без класса .icon сжимался до нуля под общим `button
+   { padding: 10px 24px }` модуля — у кнопки 48px на содержимое оставалось 0. */
+.md-topbar-v2 .md-icon-btn { padding: 0 }
