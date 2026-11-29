@@ -61,7 +61,10 @@ function fill(tpl,data){
  * списке. Пока в модели нет связи «участник → конгресс», иначе и быть не может;
  * решение по этому — открытый вопрос, см. TODO.md.
  */
-export function values(t,congress){let c=congress||A(),sd=sender(),p=(t.participants||[])[0]||{};return{sender:sd,congress:{name:congressTheme(c),theme:(c&&c.theme)||"",place:c.place||"",date:fmt(c.date),rehearsalDate:fmt(c.rehearsalDate),rehearsalTime:c.rehearsalTime||"",recordingDeadline:fmt(c.recordingDeadline),responseDeadline:fmt(c.responseDeadline)},assignment:{number:t.number,title:t.title,time:dt(t.time),type:t.kind||t.type||"",participant:p.name||"",congregation:p.congregation||"",recordingMedia:t.recordingMedia||"",recordingKind:t.recordingKind||"",notes:t.notes||""}}}
+export function values(t,congress){
+  let c=congress||A(),sd=sender(),p=(t.participants||[])[0]||{};
+  return{sender:sd,congress:{name:congressTheme(c),theme:(c&&c.theme)||"",place:c.place||"",date:fmt(c.date),rehearsalDate:fmt(c.rehearsalDate),rehearsalTime:c.rehearsalTime||"",recordingDeadline:fmt(c.recordingDeadline),responseDeadline:fmt(c.responseDeadline)},assignment:{number:t.number,title:t.title,time:dt(t.time),type:t.kind||t.type||"",participant:p.name||"",congregation:p.congregation||"",recordingMedia:t.recordingMedia||"",recordingKind:t.recordingKind||"",notes:t.notes||""}}
+}
 export function markup(s){
   /* Небольшой стек вместо трёх независимых regex: последовательность,
      созданная вложенным форматированием (**жирный *курсив***), должна
@@ -79,7 +82,14 @@ export function markup(s){
   /* Несбалансированная авторская разметка не должна ломать весь документ. */
   while(stack.length){let p=tag(stack.pop());out+=`</${p[1]}>`}
   return out}
-export function renderPlain(text){let clean=esc(text).replace(/\r\n/g,"\n").replace(/\r/g,"\n");return clean.split(/\n\s*\n/g).map((b,i)=>{b=b.trim();if(!b)return"";return`<p${i===0?" class='letter-header'":""}>${markup(b.replace(/\n/g,"<br>"))}</p>`}).join("")}
+export function renderPlain(text){
+  let clean=esc(text).replace(/\r\n/g,"\n").replace(/\r/g,"\n");
+  return clean.split(/\n\s*\n/g).map((b,i)=>{
+    b=b.trim();
+    if(!b)return"";
+    return`<p${i===0?" class='letter-header'":""}>${markup(b.replace(/\n/g,"<br>"))}</p>`
+  }).join("")
+}
 /**
  * Какой текст письма использовать для задания.
  *
@@ -134,8 +144,14 @@ export function pickTemplateInfo(t){
   if(byType&&byType.body)return info(byType,ctxType);
   if(main&&main.body)return info(main,CONGRESS_CONTEXT);
   return{body:builtinTemplate(lang),lang:lang,id:CONGRESS_TEMPLATE_ID,context:CONGRESS_CONTEXT,updatedAt:null}}
-function templateUpdatedAt(id){let tpl=id&&self.CWTemplates&&self.CWTemplates.get?self.CWTemplates.get(id):null;return(tpl&&tpl.updatedAt)||null}
-export function letterHTML(t,congress){let s=S(),tpl=fill(pickTemplate(t),values(t,congress));return`<article class="letter-page" style="font-family:${esc(s.font)};font-size:${(+s.fontSize||17)}px">${renderPlain(tpl)}</article>`}
+function templateUpdatedAt(id){
+  let tpl=id&&self.CWTemplates&&self.CWTemplates.get?self.CWTemplates.get(id):null;
+  return(tpl&&tpl.updatedAt)||null
+}
+export function letterHTML(t,congress){
+  let s=S(),tpl=fill(pickTemplate(t),values(t,congress));
+  return`<article class="letter-page" style="font-family:${esc(s.font)};font-size:${(+s.fontSize||17)}px">${renderPlain(tpl)}</article>`
+}
 /**
  * Цели письма: по одному пункту на каждый конгресс, где это задание есть.
  *
@@ -176,7 +192,8 @@ export function renderComposer(){
       box.hidden=false;
       box.innerHTML=`<span class="letter-targets__label">${esc(t("cong.docs.for_congress"))}</span>`+list.map(x=>{
         let on=x.congress&&target&&x.congress.id===target.congress.id;
-        return `<button type="button" class="letter-target" aria-pressed="${on?"true":"false"}" data-cong="${esc((x.congress||{}).id||"")}">${esc((x.congress||{}).name||"")}<span class="letter-target__date">${esc(fmt((x.congress||{}).date))}</span></button>`}).join("");
+        return `<button type="button" class="letter-target" aria-pressed="${on?"true":"false"}" data-cong="${esc((x.congress||{}).id||"")}">${esc((x.congress||{}).name||"")}<span class="letter-target__date">${esc(fmt((x.congress||{}).date))}</span></button>`
+        }).join("");
       $$("#letterTargets [data-cong]").forEach(b=>b.onclick=()=>selectTarget(b.dataset.cong));
     }
   }
@@ -202,22 +219,32 @@ export function setComposerEdit(on){
 export function toggleComposerEdit(){setComposerEdit($("#letterPreview").contentEditable!=="true")}
 export function copyComposerText(){
   let text=$("#letterPreview").innerText||"";
-  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(()=>flashButton("#composerCopyBtn","cong.docs.copied","cong.docs.copy_text"));}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(()=>flashButton("#composerCopyBtn","cong.docs.copied","cong.docs.copy_text"));
+  }
 /** Короткая подтверждающая подпись на самой кнопке: тостов у модуля нет. */
 function flashButton(sel,doneKey,backKey){
   let b=$(sel);if(!b)return;b.textContent=t(doneKey);setTimeout(()=>{b.textContent=t(backKey)},1800)}
 export function saveComposerToArchive(){
   let target=currentTarget();if(!target)return;
   snapshotLetter(target.task,"manual",target.congress).then(()=>flashButton("#composerSaveBtn","cong.docs.saved","cong.docs.save_archive"))}
-export function printFilename(title){let c=A(),base=(c?.name||"Конгресс").trim();return(base+(title?" — "+title:"")).replace(/[\\/:*?"<>|]/g,"-").replace(/\s+/g," ").trim()}
+export function printFilename(title){
+  let c=A(),base=(c?.name||"Конгресс").trim();
+  return(base+(title?" — "+title:"")).replace(/[\\/:*?"<>|]/g,"-").replace(/\s+/g," ").trim()
+}
 export function letterFileTitle(t){let n=String(t.number||"").trim();return n?"№"+n+" "+(t.title||""):(t.title||"")}
 export function printLetter(){
   let target=currentTarget();if(!target)return;
   /* На бумагу уходит то, что на экране: при разовой правке — правленый текст,
      иначе печаталось бы одно, а в архив ложилось другое. */
   let html=store.previewEdited?$("#letterPreview").innerHTML:letterHTML(target.task,target.congress);
-  askOrientation("Печать письма","portrait",html,printFilename(letterFileTitle(target.task)),()=>snapshotLetter(target.task,"print",target.congress))}
-export function allLetters(){let c=A();if(!c)return;let tasks=c.tasks.filter(isLetterable);askOrientation("Печать всех писем","portrait",tasks.map(task=>letterHTML(task)).join(""),printFilename("Все письма"),()=>snapshotLetters(tasks,"print"))}
+  askOrientation("Печать письма","portrait",html,printFilename(letterFileTitle(target.task)),()=>snapshotLetter(target.task,"print",target.congress))
+  }
+export function allLetters(){
+  let c=A();
+  if(!c)return;
+  let tasks=c.tasks.filter(isLetterable);
+  askOrientation("Печать всех писем","portrait",tasks.map(task=>letterHTML(task)).join(""),printFilename("Все письма"),()=>snapshotLetters(tasks,"print"))
+}
 /**
  * Список писем.
  *
@@ -237,7 +264,37 @@ export function openLettersMode(){showScreen("letters")}
 /* Честное пустое состояние (аудит 09, U1): без конгресса или без заданий с
    участниками — объяснение вместо пустого места, а «Печатать все»,
    «Отдельные PDF» и «Отметить все» скрыты: им не над чем работать. */
-export function renderLetters(){let list=$("#lettersList");if(!list)return;let c=A(),tasks=c?(c.tasks||[]).filter(isLetterable):[];let empty=$("#lettersEmpty"),bar=$(".letters-toolbar");if(empty){empty.hidden=tasks.length>0;$("#lettersEmptyNoCongress").hidden=!!c;$("#lettersEmptyNoTasks").hidden=!c;$("#lettersEmptyNewBtn").hidden=!!c}if(bar)bar.hidden=!tasks.length;if(!c){list.innerHTML="";return}list.innerHTML=tasks.map(task=>{let p=(task.participants||[])[0]||{};return`<div class="letter-row"><div><b>${esc(p.name||t("cong.msg.no_participant"))}</b><br><span class="muted">${esc(task.number||"")} ${esc(task.title||"")}</span></div><button type="button" data-open="${task.id}" class="icon-text-btn" title="${esc(t("cong.title.open_letter"))}">${icon("eye")}<span>${esc(t("cong.btn.open"))}</span></button><button type="button" data-sent="${task.id}" class="light icon-text-btn" title="${esc(t("cong.title.mark_sent"))}">${icon("check")}<span>${esc(t("cong.btn.sent"))}</span></button><span>${task.letterSent?"✓":""}</span></div>`}).join("");$$("[data-open]").forEach(b=>b.onclick=()=>openLetter(b.dataset.open));$$("[data-sent]").forEach(b=>b.onclick=()=>{let task=A().tasks.find(x=>x.id===b.dataset.sent);task.letterSent=true;task.letterSentDate=today();task.status="Письмо отправлено";save();renderTasks();renderLetters()})}
+export function renderLetters(){
+  let list=$("#lettersList");
+  if(!list)return;
+  let c=A(),tasks=c?(c.tasks||[]).filter(isLetterable):[];
+  let empty=$("#lettersEmpty"),bar=$(".letters-toolbar");
+  if(empty){
+    empty.hidden=tasks.length>0;
+    $("#lettersEmptyNoCongress").hidden=!!c;
+    $("#lettersEmptyNoTasks").hidden=!c;
+    $("#lettersEmptyNewBtn").hidden=!!c
+  }
+  if(bar)bar.hidden=!tasks.length;
+  if(!c){
+    list.innerHTML="";
+    return
+  }
+  list.innerHTML=tasks.map(task=>{
+    let p=(task.participants||[])[0]||{};
+    return`<div class="letter-row"><div><b>${esc(p.name||t("cong.msg.no_participant"))}</b><br><span class="muted">${esc(task.number||"")} ${esc(task.title||"")}</span></div><button type="button" data-open="${task.id}" class="icon-text-btn" title="${esc(t("cong.title.open_letter"))}">${icon("eye")}<span>${esc(t("cong.btn.open"))}</span></button><button type="button" data-sent="${task.id}" class="light icon-text-btn" title="${esc(t("cong.title.mark_sent"))}">${icon("check")}<span>${esc(t("cong.btn.sent"))}</span></button><span>${task.letterSent?"✓":""}</span></div>`
+  }).join("");
+  $$("[data-open]").forEach(b=>b.onclick=()=>openLetter(b.dataset.open));
+  $$("[data-sent]").forEach(b=>b.onclick=()=>{
+    let task=A().tasks.find(x=>x.id===b.dataset.sent);
+    task.letterSent=true;
+    task.letterSentDate=today();
+    task.status="Письмо отправлено";
+    save();
+    renderTasks();
+    renderLetters()
+  })
+}
 
 /* ── Архив выданных документов (общий слой, shared/documents.js) ──────────────
  *

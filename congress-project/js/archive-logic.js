@@ -87,7 +87,12 @@ export function buildEnvelope(c, ctx) {
   };
 }
 
-const fail = (code, field) => { const e = new Error('archive-logic: ' + code + (field ? ' ' + field : '')); e.code = code; if (field) e.field = field; return e; };
+const fail = (code, field) => {
+  const e = new Error('archive-logic: ' + code + (field ? ' ' + field : ''));
+  e.code = code;
+  if (field) e.field = field;
+  return e;
+};
 
 /**
  * A5: убрать конгресс из состояния (меняет `st` на месте). Письма заданий

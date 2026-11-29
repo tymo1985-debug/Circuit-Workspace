@@ -18,7 +18,14 @@ const COL_KEYS=["time","number","title","speaker","kind","duration","confirmed",
 function printLabels(){return PRINT_LABELS[docLang()]||PRINT_LABELS.uk}
 /* [ключ, подпись] на языке писем — пересчитывается при каждом вызове. */
 export function printCols(){let L=printLabels();return COL_KEYS.map(k=>[k,L[k]])}
-export function htmlCell(t,k){if(k==="speaker")return(t.participants||[]).filter(p=>p.name||p.congregation).map(p=>esc(p.name)+(p.congregation?` (${esc(p.congregation)})`:"")).join("<br>");if(k==="phone")return(t.participants||[]).filter(p=>p.phone).map(p=>(p.name?`${esc(p.name)} — `:"")+esc(p.phone)).join("<br>");if(k==="confirmed")return t.confirmed?esc(printLabels().yes):"";if(k==="rehearsal")return t.rehearsal?"✓":"";if(k==="time")return esc(dt(t.time));return esc(t[k]||"")}
+export function htmlCell(t,k){
+  if(k==="speaker")return(t.participants||[]).filter(p=>p.name||p.congregation).map(p=>esc(p.name)+(p.congregation?` (${esc(p.congregation)})`:"")).join("<br>");
+if(k==="phone")return(t.participants||[]).filter(p=>p.phone).map(p=>(p.name?`${esc(p.name)} — `:"")+esc(p.phone)).join("<br>");
+if(k==="confirmed")return t.confirmed?esc(printLabels().yes):"";
+if(k==="rehearsal")return t.rehearsal?"✓":"";
+if(k==="time")return esc(dt(t.time));
+return esc(t[k]||"")
+}
 
 // keep=true — сохранить текущий выбор колонок (возврат из диалога «не помещается»)
 export function openPrintColumns(keep){
@@ -29,7 +36,10 @@ export function openPrintColumns(keep){
   $("#printColumnsDialog").showModal();
 }
 
-export function planHTML(cols){let c=A(),hs=printCols().filter(x=>cols.includes(x[0])),rows=c.tasks.map(t=>`<tr${isSection(t)?" class='psection'":""}>${hs.map(h=>`<td>${htmlCell(t,h[0])}</td>`).join("")}</tr>`).join("");return`<section class="planPrint"><div class="planHead"><h1>${esc(tableHeading(c))}</h1></div><table class="planTable"><thead><tr>${hs.map(h=>`<th>${h[1]}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></section>`}
+export function planHTML(cols){
+  let c=A(),hs=printCols().filter(x=>cols.includes(x[0])),rows=c.tasks.map(t=>`<tr${isSection(t)?" class='psection'":""}>${hs.map(h=>`<td>${htmlCell(t,h[0])}</td>`).join("")}</tr>`).join("");
+  return`<section class="planPrint"><div class="planHead"><h1>${esc(tableHeading(c))}</h1></div><table class="planTable"><thead><tr>${hs.map(h=>`<th>${h[1]}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></section>`
+}
 
 // состояние последней неудачной попытки уместить план — для кнопок диалога
 let pending=null;

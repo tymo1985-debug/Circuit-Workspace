@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { hubSource } from './lib/hub-source.mjs';
+import { compactJs } from './lib/compact-js.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
@@ -71,7 +72,9 @@ console.log('\nCircuit Planner и Конгрессы: adopt() call site (C2 — 
     planner.indexOf('CWSender.ready()') > -1
     && planner.indexOf('CWSender.ready()') < planner.indexOf('this.shared.adopt();'));
 
-  const congState = read('congress-project/js/state.js');
+  /* compactJs: выражения ниже написаны под однострочную запись; код Конгрессов
+     отформатирован (аудит 09, Ф5 п.4) — сверяем токены, а не переносы. */
+  const congState = compactJs(read('congress-project/js/state.js'));
   const iC = congState.indexOf('export function adoptShared()');
   const bodyC = congState.slice(iC, iC + 500);
   ok('Congress: adoptShared() оборачивает adopt() в Promise.resolve(...).then(...)',

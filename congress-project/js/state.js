@@ -13,7 +13,9 @@ export const MAX_BACKUPS=10;
 export const STATUSES=["Не назначено","Назначено","Ожидает ответа","Подтверждено","Нужно письмо","Письмо отправлено","Запись получена","Готово"];
 export const BASE_TYPES=["Пункт програми","Промова","Інтерв’ю","Показ","Демонстрація","Музика","Пісня і молитва","Оголошення","Серія промов","Раздел"],BASE_KINDS=["інтерв’ю","показ","демонстрація"];
 export let store={st:{congresses:[],activeId:null,settings:null,series:[]},sel:null,editId:null,previewId:null,listMode:"groups",templateMode:"default",deferredPrompt:null,pendingPrintHTML:"",pendingPrintFilename:"",lastSavedAt:null};
-export function baseSettings(){return{font:"Noto Sans, Arial, sans-serif",fontSize:"17",stageRehearsalDate:"",stageRehearsalTime:"",recordingDeadline:"",responseDeadline:"",congregations:[],speakers:[],speakerProfiles:[],notCongregations:[],assignmentTypes:BASE_TYPES.slice(),assignmentKinds:BASE_KINDS.slice()}}
+export function baseSettings(){
+  return{font:"Noto Sans, Arial, sans-serif",fontSize:"17",stageRehearsalDate:"",stageRehearsalTime:"",recordingDeadline:"",responseDeadline:"",congregations:[],speakers:[],speakerProfiles:[],notCongregations:[],assignmentTypes:BASE_TYPES.slice(),assignmentKinds:BASE_KINDS.slice()}
+}
 // Данные отправителя и язык письма больше не хранятся в настройках модуля:
 // они общие для всей экосистемы (shared/sender.js и shared/doclang.js).
 // Здесь остались только тонкие обёртки, чтобы остальной код модуля не знал,
@@ -96,10 +98,29 @@ export function adoptTemplates(){
    стирал бы единственную копию данных. Теперь удаление ждёт confirmed
    WRITTEN; до него функция не бросает исключения и не блокирует остальной
    старт — docLang и save() идут своим чередом синхронно, как раньше. */
-export function adoptShared(){let s=S();if(self.CWSender){Promise.resolve(self.CWSender.adopt({name:s.senderName,code:s.senderCode,address:s.senderAddress,phone1:s.senderPhone1,phone2:s.senderPhone2,email:s.senderEmail})).then(taken=>{if(taken){["senderName","senderCode","senderAddress","senderPhone1","senderPhone2","senderEmail"].forEach(k=>delete s[k]);save()}})}if(self.CWDocLang){if(s.language)self.CWDocLang.adopt(s.language);delete s.language}save()}
+export function adoptShared(){
+  let s=S();
+  if(self.CWSender){
+    Promise.resolve(self.CWSender.adopt({name:s.senderName,code:s.senderCode,address:s.senderAddress,phone1:s.senderPhone1,phone2:s.senderPhone2,email:s.senderEmail})).then(taken=>{
+      if(taken){
+        ["senderName","senderCode","senderAddress","senderPhone1","senderPhone2","senderEmail"].forEach(k=>delete s[k]);
+        save()
+      }
+    })
+  }
+  if(self.CWDocLang){
+    if(s.language)self.CWDocLang.adopt(s.language);
+    delete s.language
+  }
+  save()
+}
 
-export function row(o={}){return{id:id(),time:"",number:"",title:"",type:"Пункт програми",kind:"",duration:"",participants:[],confirmed:false,rehearsal:false,notes:"",section:false,recordingMedia:"аудіо",recordingKind:"інтерв’ю",status:"Не назначено",letterSent:false,letterSentDate:"",letterTemplateId:null,linkId:null,...o}}
-export function demo(){return[row({time:"9:30",title:"РАНКОВА ПРОГРАМА",type:"Раздел",section:true,recordingMedia:"",recordingKind:""}),row({time:"9:40",title:"Музика",type:"Музика",recordingMedia:"аудіо",recordingKind:"інтерв’ю",status:"Назначено"}),row({time:"9:50",title:"Пісня — і молитва",type:"Пісня і молитва",participants:[{name:"",congregation:""}],recordingMedia:"аудіо",recordingKind:"інтерв’ю"}),row({time:"10:00",number:"1",title:"Why “Trust In Jehovah With All Your Heart”?",type:"Промова",duration:"15",participants:[{name:"",congregation:""}],recordingMedia:"аудіо",recordingKind:"промову"}),row({time:"13:20",title:"ПОПОЛУДНЕВА ПРОГРАМА",type:"Раздел",section:true,recordingMedia:"",recordingKind:""})]}
+export function row(o={}){
+  return{id:id(),time:"",number:"",title:"",type:"Пункт програми",kind:"",duration:"",participants:[],confirmed:false,rehearsal:false,notes:"",section:false,recordingMedia:"аудіо",recordingKind:"інтерв’ю",status:"Не назначено",letterSent:false,letterSentDate:"",letterTemplateId:null,linkId:null,...o}
+}
+export function demo(){
+  return[row({time:"9:30",title:"РАНКОВА ПРОГРАМА",type:"Раздел",section:true,recordingMedia:"",recordingKind:""}),row({time:"9:40",title:"Музика",type:"Музика",recordingMedia:"аудіо",recordingKind:"інтерв’ю",status:"Назначено"}),row({time:"9:50",title:"Пісня — і молитва",type:"Пісня і молитва",participants:[{name:"",congregation:""}],recordingMedia:"аудіо",recordingKind:"інтерв’ю"}),row({time:"10:00",number:"1",title:"Why “Trust In Jehovah With All Your Heart”?",type:"Промова",duration:"15",participants:[{name:"",congregation:""}],recordingMedia:"аудіо",recordingKind:"промову"}),row({time:"13:20",title:"ПОПОЛУДНЕВА ПРОГРАМА",type:"Раздел",section:true,recordingMedia:"",recordingKind:""})]
+}
 export function A(){return store.st.congresses.find(c=>c.id===store.st.activeId)}
 export function S(){if(!store.st.settings)store.st.settings=baseSettings();return store.st.settings}
 /* ── Отложенная запись (shared/persist.js, фаза 1 миграции на CWDB) ──────────
@@ -339,7 +360,9 @@ export function updateSaveStatus(){let el=$("#saveStatus");if(!el||!store.lastSa
   /* Деградация и конфликт устойчивы: обычная отметка «сохранено» их не снимает,
      иначе индикатор соврал бы при следующей же успешной операции соседа. */
   if(degraded||conflict)return;
-  el.classList.remove("stale");el.textContent=t("cong.msg.saved_at",{time:store.lastSavedAt.toLocaleTimeString(self.CWI18n?.getLang?.()||"ru",{hour:"2-digit",minute:"2-digit",second:"2-digit"})})}
+  el.classList.remove("stale");
+  el.textContent=t("cong.msg.saved_at",{time:store.lastSavedAt.toLocaleTimeString(self.CWI18n?.getLang?.()||"ru",{hour:"2-digit",minute:"2-digit",second:"2-digit"})})
+  }
 /**
  * Автокопия состояния. Возвращает промис: с фазы 4 запись асинхронна.
  *
@@ -383,7 +406,44 @@ export function getBackup(bid){
     try{return JSON.parse(r.payload)}catch(e){console.error("Конгрессы: автокопия нечитаема",e);return null}});
   try{let a=JSON.parse(localStorage.getItem(BACKUP_KEY)||"[]"),x=a.find(y=>"legacy:"+y.id===bid);return Promise.resolve(x?x.data:null)}
   catch(e){console.error(t("cong.alert.backups_corrupt"),e);return Promise.resolve(null)}}
-export function migrate(){let s=S(),b=baseSettings();if(!Array.isArray(store.st.series))store.st.series=[];if(!s.font)s.font=b.font;if(!s.fontSize)s.fontSize=b.fontSize;if(!Array.isArray(s.congregations))s.congregations=b.congregations;if(!Array.isArray(s.speakers))s.speakers=b.speakers;if(!Array.isArray(s.speakerProfiles))s.speakerProfiles=[];if(!Array.isArray(s.notCongregations))s.notCongregations=[];if(!Array.isArray(s.assignmentTypes))s.assignmentTypes=b.assignmentTypes;if(!Array.isArray(s.assignmentKinds))s.assignmentKinds=b.assignmentKinds;(store.st.congresses||[]).forEach(c=>{if(c.theme==null)c.theme="";if(c.language==null)c.language="";if(c.notes==null)c.notes="";if(c.seriesId===undefined)c.seriesId=null;if(c.rehearsalDate===undefined)c.rehearsalDate=s.stageRehearsalDate||"";if(c.rehearsalTime===undefined)c.rehearsalTime=s.stageRehearsalTime||"";if(c.recordingDeadline===undefined)c.recordingDeadline=s.recordingDeadline||"";if(c.responseDeadline===undefined)c.responseDeadline=s.responseDeadline||"";(c.tasks||[]).forEach(t=>{if(t.linkId===undefined)t.linkId=null;if(t.recordingMedia==null)t.recordingMedia=s.recordingMedia||"аудіо";if(t.recordingKind==null)t.recordingKind=s.recordingKind||t.kind||"інтерв’ю";if(noAssignmentNeeded(t)){t.letterSent=false;t.letterSentDate="";t.status=""}else{if(!t.status)t.status=t.confirmed?"Подтверждено":"Не назначено";if(t.letterSent==null)t.letterSent=false;if(t.letterSentDate==null)t.letterSentDate=""}if(isSection(t))t.section=true})});cleanupLinks()}
+export function migrate(){
+  let s=S(),b=baseSettings();
+  if(!Array.isArray(store.st.series))store.st.series=[];
+  if(!s.font)s.font=b.font;
+  if(!s.fontSize)s.fontSize=b.fontSize;
+  if(!Array.isArray(s.congregations))s.congregations=b.congregations;
+  if(!Array.isArray(s.speakers))s.speakers=b.speakers;
+  if(!Array.isArray(s.speakerProfiles))s.speakerProfiles=[];
+  if(!Array.isArray(s.notCongregations))s.notCongregations=[];
+  if(!Array.isArray(s.assignmentTypes))s.assignmentTypes=b.assignmentTypes;
+  if(!Array.isArray(s.assignmentKinds))s.assignmentKinds=b.assignmentKinds;
+  (store.st.congresses||[]).forEach(c=>{
+    if(c.theme==null)c.theme="";
+    if(c.language==null)c.language="";
+    if(c.notes==null)c.notes="";
+    if(c.seriesId===undefined)c.seriesId=null;
+    if(c.rehearsalDate===undefined)c.rehearsalDate=s.stageRehearsalDate||"";
+    if(c.rehearsalTime===undefined)c.rehearsalTime=s.stageRehearsalTime||"";
+    if(c.recordingDeadline===undefined)c.recordingDeadline=s.recordingDeadline||"";
+    if(c.responseDeadline===undefined)c.responseDeadline=s.responseDeadline||"";
+    (c.tasks||[]).forEach(t=>{
+      if(t.linkId===undefined)t.linkId=null;
+      if(t.recordingMedia==null)t.recordingMedia=s.recordingMedia||"аудіо";
+      if(t.recordingKind==null)t.recordingKind=s.recordingKind||t.kind||"інтерв’ю";
+      if(noAssignmentNeeded(t)){
+        t.letterSent=false;
+        t.letterSentDate="";
+        t.status=""
+      }else{
+        if(!t.status)t.status=t.confirmed?"Подтверждено":"Не назначено";
+        if(t.letterSent==null)t.letterSent=false;
+        if(t.letterSentDate==null)t.letterSentDate=""
+      }
+      if(isSection(t))t.section=true
+    })
+  });
+  cleanupLinks()
+}
 // Проверка формы объекта состояния ПЕРЕД тем, как заменить им рабочие данные.
 // Без неё импорт произвольного JSON заменял store.st мусором ещё до migrate();
 // migrate() падал, alert показывался, но автосохранение (раз в 5 минут) уже
@@ -469,8 +529,30 @@ export function load(){
   /* Нет общего слоя или он не writable — read-only. Прежний ключ с фазы B не
      является записываемым запасным путём. */
   if(!canWrite())enterDegraded()}
-export function newC(n,p,d,t,seriesId,letterFields){let lf=letterFields||{};let c={id:id(),name:n,place:p||"",date:d||"",theme:"",language:"",notes:"",tasks:t||[],seriesId:seriesId||null,rehearsalDate:lf.rehearsalDate||"",rehearsalTime:lf.rehearsalTime||"",recordingDeadline:lf.recordingDeadline||"",responseDeadline:lf.responseDeadline||""};store.st.congresses.unshift(c);store.st.activeId=c.id;store.sel=c.tasks[0]?.id||null;save();return c}
-export function cloneTask(t,m){let n=clone(t);n.id=id();n.linkId=null;if(m==="emptyPeople"){n.participants=(n.participants||[]).map(()=>({name:"",congregation:"",phone:""}));n.confirmed=false;n.rehearsal=false;n.notes="";n.letterSent=false;n.letterSentDate="";n.status="Не назначено"}return n}
+export function newC(n,p,d,t,seriesId,letterFields){
+  let lf=letterFields||{};
+  let c={id:id(),name:n,place:p||"",date:d||"",theme:"",language:"",notes:"",tasks:t||[],seriesId:seriesId||null,rehearsalDate:lf.rehearsalDate||"",rehearsalTime:lf.rehearsalTime||"",recordingDeadline:lf.recordingDeadline||"",responseDeadline:lf.responseDeadline||""};
+  store.st.congresses.unshift(c);
+  store.st.activeId=c.id;
+  store.sel=c.tasks[0]?.id||null;
+  save();
+  return c
+}
+export function cloneTask(t,m){
+  let n=clone(t);
+  n.id=id();
+  n.linkId=null;
+  if(m==="emptyPeople"){
+    n.participants=(n.participants||[]).map(()=>({name:"",congregation:"",phone:""}));
+    n.confirmed=false;
+    n.rehearsal=false;
+    n.notes="";
+    n.letterSent=false;
+    n.letterSentDate="";
+    n.status="Не назначено"
+  }
+  return n
+}
 
 // ── Общие задания серии (linkId) ─────────────────────────────────────────────
 // В некоторых сериях программа повторяется: одно и то же задание у одного и
@@ -495,20 +577,48 @@ export const ASSIGNMENT_PHASE=["Не назначено","Назначено","�
 export function isAssignmentPhase(st){return ASSIGNMENT_PHASE.indexOf(String(st||"Не назначено"))>=0}
 
 // Все задания связки, кроме самого источника: [{congress, task}].
-export function linkedEntries(linkId,exceptTaskId){if(!linkId)return[];let out=[];(store.st.congresses||[]).forEach(c=>(c.tasks||[]).forEach(t=>{if(t.linkId===linkId&&t.id!==exceptTaskId)out.push({congress:c,task:t})}));return out}
+export function linkedEntries(linkId,exceptTaskId){
+  if(!linkId)return[];
+  let out=[];
+  (store.st.congresses||[]).forEach(c=>(c.tasks||[]).forEach(t=>{
+    if(t.linkId===linkId&&t.id!==exceptTaskId)out.push({congress:c,task:t})
+  }));
+  return out
+}
 // Сколько конгрессов в связке ВСЕГО (linkedEntries без второго аргумента
 // возвращает всех участников, включая источник).
 export function linkCount(linkId){return linkId?linkedEntries(linkId).length:0}
 
 // Перенос содержательных полей из задания-источника во все связанные копии.
-export function propagateTask(src){if(!src||!src.linkId)return 0;let n=0;linkedEntries(src.linkId,src.id).forEach(({task})=>{LINK_SHARED_FIELDS.forEach(f=>{let v=src[f];task[f]=(v&&typeof v==="object")?clone(v):v});n++});return n}
+export function propagateTask(src){
+  if(!src||!src.linkId)return 0;
+  let n=0;
+  linkedEntries(src.linkId,src.id).forEach(({task})=>{
+    LINK_SHARED_FIELDS.forEach(f=>{
+      let v=src[f];
+      task[f]=(v&&typeof v==="object")?clone(v):v
+    });
+    n++
+  });
+  return n
+}
 
 // Перенос статуса. Два ограничения, оба обязательны:
 //  1) переносим только значения фазы назначения — «Письмо отправлено» в одном
 //     конгрессе не должно молча проставиться там, где письмо ещё не ушло;
 //  2) не трогаем копии, которые уже ушли дальше по своему пути, иначе откатим
 //     конгресс назад.
-export function propagateStatus(src){if(!src||!src.linkId)return 0;if(!isAssignmentPhase(src.status))return 0;let n=0;linkedEntries(src.linkId,src.id).forEach(({task})=>{if(!isAssignmentPhase(task.status))return;task.status=src.status;n++});return n}
+export function propagateStatus(src){
+  if(!src||!src.linkId)return 0;
+  if(!isAssignmentPhase(src.status))return 0;
+  let n=0;
+  linkedEntries(src.linkId,src.id).forEach(({task})=>{
+    if(!isAssignmentPhase(task.status))return;
+    task.status=src.status;
+    n++
+  });
+  return n
+}
 
 // Связывать имеет смысл только настоящие задания: разделы программы и строки
 // «Музика» не проходят подтверждение и не получают писем.
@@ -526,7 +636,12 @@ function taskKey(t){return normKey(t.number)+"|"+normKey(t.title)}
 // Номер и тему сравниваем по той же нормализации, по какой искали пару: иначе
 // разный регистр в теме и находит пару, и тут же объявляет её расхождением.
 const LINK_LOOSE_FIELDS=["number","title"];
-export function linkDiffFields(a,b){return LINK_SHARED_FIELDS.filter(f=>{let x=a[f]==null?"":a[f],y=b[f]==null?"":b[f];return LINK_LOOSE_FIELDS.indexOf(f)>=0?normKey(x)!==normKey(y):JSON.stringify(x)!==JSON.stringify(y)})}
+export function linkDiffFields(a,b){
+  return LINK_SHARED_FIELDS.filter(f=>{
+    let x=a[f]==null?"":a[f],y=b[f]==null?"":b[f];
+    return LINK_LOOSE_FIELDS.indexOf(f)>=0?normKey(x)!==normKey(y):JSON.stringify(x)!==JSON.stringify(y)
+  })
+}
 
 // Разбор серии: что с чем совпало, что разошлось, чего не хватает.
 // Строка = задание опорного конгресса + найденные пары + приговор:
@@ -577,4 +692,12 @@ export function unlinkTask(t){if(t)t.linkId=null;cleanupLinks()}
 // Связка из одного участника смысла не имеет (второй конгресс удалили, задание
 // удалили, импортировали половину). Снимаем такие linkId, чтобы в данных не
 // оставалось висящих ссылок.
-export function cleanupLinks(){let cnt={};(store.st.congresses||[]).forEach(c=>(c.tasks||[]).forEach(t=>{if(t.linkId)cnt[t.linkId]=(cnt[t.linkId]||0)+1}));(store.st.congresses||[]).forEach(c=>(c.tasks||[]).forEach(t=>{if(t.linkId&&cnt[t.linkId]<2)t.linkId=null}))}
+export function cleanupLinks(){
+  let cnt={};
+  (store.st.congresses||[]).forEach(c=>(c.tasks||[]).forEach(t=>{
+    if(t.linkId)cnt[t.linkId]=(cnt[t.linkId]||0)+1
+  }));
+  (store.st.congresses||[]).forEach(c=>(c.tasks||[]).forEach(t=>{
+    if(t.linkId&&cnt[t.linkId]<2)t.linkId=null
+  }))
+}

@@ -9,7 +9,10 @@ import { t } from "./i18n.js";
    граница страницы могла разрезать строку пополам. Шрифт — общий шрифт PDF
    Noto Sans, обычный и настоящий жирный (Ф6 визуального аудита 24.10.2026;
    прежде — DejaVu одним начертанием, жирный рисовался обводкой контура). */
-const STACK={tag:"Конгрессы",FONTS:[],SETS: {batch:['../shared/vendor/jspdf.umd.min.js','../shared/fonts/noto-sans-pdf-regular.js','../shared/fonts/noto-sans-pdf-bold.js']},onError(){dialog.alert(t("cong.batch.pdf_failed"))}};
+const STACK={tag:"Конгрессы",FONTS:[],SETS: {batch:['../shared/vendor/jspdf.umd.min.js','../shared/fonts/noto-sans-pdf-regular.js','../shared/fonts/noto-sans-pdf-bold.js']},onError(){
+  dialog.alert(t("cong.batch.pdf_failed"))
+}
+};
 /* Геометрия .letter-page (794×1123 px, поля 92/100/70) в пунктах A4: 1 px = 0,75 pt. */
 const PT=0.75,PAGE={width:595.28,height:841.89},PAD={top:92*PT,side:100*PT,bottom:70*PT};
 /* Тот же набор глифов, что в субсете шрифта: символ вне набора jsPDF молча
@@ -102,7 +105,9 @@ async function renderLetterPdf(html){
       };
       para.runs.forEach(run=>{
         if(run.br){lines.push([]);lineW=0;return}
-        String(run.text||"").replace(/\s+/g," ").replace(FONT_SAFE,"-").split(/( )/).forEach(part=>{if(part)push({text:part,bold:run.bold})});
+        String(run.text||"").replace(/\s+/g," ").replace(FONT_SAFE,"-").split(/( )/).forEach(part=>{
+          if(part)push({text:part,bold:run.bold})
+        });
       });
       lines.forEach(line=>{
         while(line.length&&/^\s+$/.test(line[line.length-1].text))line.pop();
@@ -121,7 +126,14 @@ async function renderLetterPdf(html){
   }finally{host.remove()}
 }
 
-function crc32(bytes){let crc=-1;for(let i=0;i<bytes.length;i++){crc^=bytes[i];for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}return(crc^-1)>>>0}
+function crc32(bytes){
+  let crc=-1;
+  for(let i=0;i<bytes.length;i++){
+    crc^=bytes[i];
+    for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)
+  }
+  return(crc^-1)>>>0
+}
 function u16(n){return[n&255,(n>>>8)&255]}
 function u32(n){return[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255]}
 function zipBlob(files){
@@ -136,14 +148,30 @@ function zipBlob(files){
   let centralSize=central.reduce((sum,x)=>sum+x.length,0);
   return new Blob([...local,...central,new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(centralSize),...u32(offset),...u16(0)])],{type:"application/zip"});
 }
-function download(blob,name){let url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
-function zipName(){let base=String(A()?.name||"Конгресс").replace(ILLEGAL,"-").replace(/\s+/g," ").trim()||"Конгресс";return sanitizePdfName(base+" — отдельные письма").replace(/\.pdf$/i,".zip")}
+function download(blob,name){
+  let url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;
+  a.download=name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+function zipName(){
+  let base=String(A()?.name||"Конгресс").replace(ILLEGAL,"-").replace(/\s+/g," ").trim()||"Конгресс";
+  return sanitizePdfName(base+" — отдельные письма").replace(/\.pdf$/i,".zip")
+}
 
 async function exportToDirectory(tasks,names,handle){
   let done=0;
   for(let i=0;i<tasks.length;i++){
     let bytes=await renderLetterPdf(letterHTML(tasks[i],A())),writable;
-    try{writable=await(await handle.getFileHandle(names[i],{create:true})).createWritable();await writable.write(bytes);await writable.close();writable=null}
+    try{
+      writable=await(await handle.getFileHandle(names[i],{create:true})).createWritable();
+      await writable.write(bytes);
+      await writable.close();
+      writable=null
+    }
     catch(err){if(writable)await writable.abort().catch(()=>{});throw err}
     await snapshotLetter(tasks[i],"batch-pdf",A());done++;
   }
@@ -160,7 +188,16 @@ export async function exportSeparatePdfs(){
   let tasks=(A()?.tasks||[]).filter(isLetterable);
   if(!tasks.length){dialog.alert(t("cong.batch.no_letters"));return 0}
   let names=batchPdfNames(tasks),handle=null,picker=typeof self.showDirectoryPicker==="function";
-  if(picker){try{handle=await self.showDirectoryPicker({mode:"readwrite",id:"congress-letter-pdfs"})}catch(err){if(err&&err.name==="AbortError")return 0;console.error("Конгрессы: папка для PDF не выбрана",err);dialog.alert(t("cong.batch.export_failed"));return 0}}
+  if(picker){
+    try{
+      handle=await self.showDirectoryPicker({mode:"readwrite",id:"congress-letter-pdfs"})
+    }catch(err){
+      if(err&&err.name==="AbortError")return 0;
+      console.error("Конгрессы: папка для PDF не выбрана",err);
+      dialog.alert(t("cong.batch.export_failed"));
+      return 0
+    }
+  }
   try{
     let count=handle?await exportToDirectory(tasks,names,handle):await exportToZip(tasks,names);
     dialog.alert(t(handle?"cong.batch.saved_folder":"cong.batch.saved_zip",{n:count}));return count;

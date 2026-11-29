@@ -497,7 +497,7 @@ const CHECKS = [
     file: 'check-sender-readiness.mjs',
     title: 'Готовность sender (Фаза C2)',
     why: 'канон, backup-реестр и совместимость с прежним кэшем не должны разойтись со сменой хранилища отправителя',
-    deps: [],
+    deps: ['acorn'],
   },
   {
     file: 'check-c2-sender.mjs',

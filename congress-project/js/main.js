@@ -27,11 +27,45 @@ export function showStartupNotice(text){let b=$("#errorBox");if(!b)return;b.text
 /* Сбой показывается понятным текстом и короткой строкой причины; стек и
    окружение — по кнопке «Скопировать диагностику» (shared/errors.js), а не
    сырым текстом на экране (аудит 08, п.15). */
-export function showError(head,err){let b=$("#errorBox");if(!b)return;let msg=err&&err.message?err.message:String(err||"");b.textContent="";let p=document.createElement("p");p.className="error-box__text";p.textContent=t("cong.err.friendly");let d=document.createElement("p");d.className="error-box__detail";d.textContent=head+(msg?": "+msg:"");b.append(p,d);if(self.CWErrors){let btn=document.createElement("button");btn.type="button";btn.className="light tiny";btn.textContent=t("errors.copy");btn.onclick=()=>self.CWErrors.copy().then(ok=>{btn.textContent=t(ok?"errors.copied":"errors.copy_failed")});b.append(btn)}b.classList.remove("hidden")}
+export function showError(head,err){
+  let b=$("#errorBox");
+  if(!b)return;
+  let msg=err&&err.message?err.message:String(err||"");
+  b.textContent="";
+  let p=document.createElement("p");
+  p.className="error-box__text";
+  p.textContent=t("cong.err.friendly");
+  let d=document.createElement("p");
+  d.className="error-box__detail";
+  d.textContent=head+(msg?": "+msg:"");
+  b.append(p,d);
+  if(self.CWErrors){
+    let btn=document.createElement("button");
+    btn.type="button";
+    btn.className="light tiny";
+    btn.textContent=t("errors.copy");
+    btn.onclick=()=>self.CWErrors.copy().then(ok=>{
+      btn.textContent=t(ok?"errors.copied":"errors.copy_failed")
+    });
+    b.append(btn)
+  }
+  b.classList.remove("hidden")
+}
 function startupFailed(e){try{self.CWErrors?.note(e,"congress:start")}catch(x){}showError(t("cong.err.start"),e)}
 window.onerror=(m,u,l,c,e)=>{showError(t("cong.err.js"),e||m)};
-export function clearSelectionIfOutside(e){if(!store.sel)return;if(e.target.closest('dialog,.program-table,.sidebar,button,input,select,textarea,label,.md-topbar-v2,.md-menu'))return;store.sel=null;renderTasks()}
-export function bind(){onScreen("letters",renderLetters);initScreens();initDocLangChips();initMenu("#congressMoreBtn","#congressMoreMenu");initMenu("#printMenuBtn","#printMenu");initMenu("#duplicateMenuBtn","#duplicateMenu");
+export function clearSelectionIfOutside(e){
+  if(!store.sel)return;
+  if(e.target.closest('dialog,.program-table,.sidebar,button,input,select,textarea,label,.md-topbar-v2,.md-menu'))return;
+  store.sel=null;
+  renderTasks()
+}
+export function bind(){
+  onScreen("letters",renderLetters);
+  initScreens();
+  initDocLangChips();
+  initMenu("#congressMoreBtn","#congressMoreMenu");
+  initMenu("#printMenuBtn","#printMenu");
+  initMenu("#duplicateMenuBtn","#duplicateMenu");
 // Дублирующее меню — первый .md-menu внутри native <dialog>. Escape на
 // открытом <dialog> закрывает его нативно как часть действия по умолчанию
 // той же клавиши, независимо от stopPropagation в initMenu() — это два
@@ -41,7 +75,43 @@ export function bind(){onScreen("letters",renderLetters);initScreens();initDocLa
 // initMenu() вызовы (вне диалогов) не затронуты.
 $("#editDialog").addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#duplicateMenu").hidden)e.preventDefault()},true);
 $("#editDialog").addEventListener("cancel",e=>{if(!$("#duplicateMenu").hidden)e.preventDefault()});
-document.addEventListener('click',clearSelectionIfOutside);$("#newSeriesBtn").onclick=openNewSeries;$("#createSeriesBtn").onclick=createSeries;$("#newCongressBtn").onclick=()=>openNew();$("#emptyNewCongressBtn").onclick=()=>openNew();$("#lettersEmptyNewBtn").onclick=()=>openNew();$("#createCongressBtn").onclick=createNew;$("#lsApplyBtn").onclick=applyLinkSeries;$("#congressSettingsBtn").onclick=openCongressSettings;$("#saveCongressSettingsBtn").onclick=saveCongressSettings;$("#letterSettingsBtn").onclick=()=>{renderSettings();$("#letterSettingsDialog").showModal()};$("#directoryBtn").onclick=()=>openList("groups");$("#speakersBtn").onclick=openProfiles;$("#typesBtn").onclick=()=>openList("types");$("#saveProfilesBtn").onclick=saveProfiles;$("#collectProfilesBtn").onclick=collectProfiles;$("#saveListBtn").onclick=saveList;$("#collectListBtn").onclick=collectList;$("#matchDirectoryBtn").onclick=openMatchReport;$("#sortListBtn").onclick=()=>{$("#listEditor").value=clean($("#listEditor").value.split(/\n/)).join("\n");renderListPreview()};$("#clearListBtn").onclick=async()=>{if(await dialog.confirm(t("cong.confirm.clear_list"),{danger:true})){$("#listEditor").value="";renderListPreview()}};$("#docsArchiveBtn").onclick=openDocsArchive;$("#backupBtn").onclick=openBackup;$("#downloadBackupBtn").onclick=exportAllData;$("#resetAppBtn").onclick=async()=>{if(await dialog.confirm(t("cong.confirm.reset_all"),{danger:true})){
+document.addEventListener('click',clearSelectionIfOutside);
+$("#newSeriesBtn").onclick=openNewSeries;
+$("#createSeriesBtn").onclick=createSeries;
+$("#newCongressBtn").onclick=()=>openNew();
+$("#emptyNewCongressBtn").onclick=()=>openNew();
+$("#lettersEmptyNewBtn").onclick=()=>openNew();
+$("#createCongressBtn").onclick=createNew;
+$("#lsApplyBtn").onclick=applyLinkSeries;
+$("#congressSettingsBtn").onclick=openCongressSettings;
+$("#saveCongressSettingsBtn").onclick=saveCongressSettings;
+$("#letterSettingsBtn").onclick=()=>{
+  renderSettings();
+  $("#letterSettingsDialog").showModal()
+};
+$("#directoryBtn").onclick=()=>openList("groups");
+$("#speakersBtn").onclick=openProfiles;
+$("#typesBtn").onclick=()=>openList("types");
+$("#saveProfilesBtn").onclick=saveProfiles;
+$("#collectProfilesBtn").onclick=collectProfiles;
+$("#saveListBtn").onclick=saveList;
+$("#collectListBtn").onclick=collectList;
+$("#matchDirectoryBtn").onclick=openMatchReport;
+$("#sortListBtn").onclick=()=>{
+  $("#listEditor").value=clean($("#listEditor").value.split(/\n/)).join("\n");
+  renderListPreview()
+};
+$("#clearListBtn").onclick=async()=>{
+  if(await dialog.confirm(t("cong.confirm.clear_list"),{danger:true})){
+    $("#listEditor").value="";
+    renderListPreview()
+  }
+};
+$("#docsArchiveBtn").onclick=openDocsArchive;
+$("#backupBtn").onclick=openBackup;
+$("#downloadBackupBtn").onclick=exportAllData;
+$("#resetAppBtn").onclick=async()=>{
+  if(await dialog.confirm(t("cong.confirm.reset_all"),{danger:true})){
 // Единственная копия перед необратимым сбросом — та, что makeBackup() как раз
 // пишет. С фазы 4 запись асинхронна, поэтому сброс ЖДЁТ её и не идёт дальше,
 // если копия не легла: стереть всё, не сохранив копию, — ровно тот бесшумный
@@ -52,8 +122,159 @@ makeBackup("cong.msg.before_reset").then(ok=>{if(!ok){dialog.alert(t("cong.alert
 localStorage.removeItem(KEY);store.st={congresses:[],activeId:null,settings:baseSettings(),series:[]};
 // Сброс обязан дойти до диска сразу: newC() ставит запись в очередь, а
 // пользователь после «стереть всё» вполне может тут же закрыть вкладку.
-flushNow("reset");render()})}};$("#deleteCongressBtn").onclick=async()=>{let c=A();if(c&&(await dialog.confirm(t("cong.confirm.delete_congress",{name:c.name}),{danger:true}))&&A()===c){makeBackup("cong.backup.before_delete_congress");store.st.congresses=store.st.congresses.filter(x=>x.id!==c.id);store.st.activeId=store.st.congresses[0]?.id||null;save();render()}};$("#addTaskBtn").onclick=()=>addTask(store.sel,false);$("#addSectionBtn").onclick=()=>addTask(store.sel,true);$("#checkProgramBtn").onclick=checkProgram;$("#lettersPrintAllBtn").onclick=allLetters;$("#lettersMarkAllBtn").onclick=()=>{if(!A())return;A().tasks.forEach(t=>{if(isLetterable(t)){t.letterSent=true;t.letterSentDate=today();t.status="Письмо отправлено"}});save();renderTasks();openLettersMode()};$("#printPlanBtn").onclick=()=>openPrintColumns();$("#printSelectedPlan").onclick=printSelectedPlan;$("#planFitZoomBtn").onclick=planFitZoom;$("#planFitReduceBtn").onclick=planFitReduce;$("#planFitTwoPagesBtn").onclick=planFitTwoPages;$("#planFitRotateBtn").onclick=planFitRotate;$("#orientationPrintBtn").onclick=()=>{let o=$("#printOrientation").value;$("#orientationDialog").close();let after=store.pendingPrintAfter;store.pendingPrintAfter=null;printWithOrientation(store.pendingPrintHTML,o,store.pendingPrintFilename,undefined,undefined,after)};$("#saveEditBtn").onclick=saveEdit;$("#duplicateTaskBtn").onclick=()=>duplicateCurrent(false);$("#duplicateTaskEmptyBtn").onclick=()=>duplicateCurrent(true);$("#addEditParticipant").onclick=()=>{let p=getParts();p.push({name:"",congregation:""});drawParts(p)};initEtToggles();$("#quickTime").onchange=e=>{if(e.target.value)$("#eTime").value=tv(e.target.value)};$("#timeMinus").onclick=()=>$("#eTime").value=addMin($("#eTime").value,-5);$("#timePlus").onclick=()=>$("#eTime").value=addMin($("#eTime").value,5);$("#timeClear").onclick=()=>$("#eTime").value="";$("#printLetterBtn").onclick=printLetter;$("#composerEditBtn").onclick=toggleComposerEdit;$("#composerCopyBtn").onclick=copyComposerText;$("#composerSaveBtn").onclick=saveComposerToArchive;$("#allLettersBtn").onclick=allLetters;$("#previewTemplateBtn").onclick=()=>{if(!A())return;let task=A().tasks.find(x=>!isSection(x))||A().tasks[0];if(task)openLetter(task.id)};$("#resetLetterBtn").onclick=async()=>{if(await dialog.confirm(t("cong.confirm.reset_letter"),{danger:true})){store.st.settings=baseSettings();save();renderSettings();renderLists()}};["congressName","congressPlace","congressDate"].forEach(id=>$("#"+id).oninput=e=>{let c=A();if(!c)return;let m={congressName:"name",congressPlace:"place",congressDate:"date"};c[m[id]]=e.target.value;save();render()});["letterFont","letterFontSize"].forEach(id=>$("#"+id).oninput=e=>{let m={letterFont:"font",letterFontSize:"fontSize"};S()[m[id]]=e.target.value;save()});$("#letterLanguage").onchange=e=>{self.CWDocLang?.set(e.target.value);renderSettings()};$("#exportBtn").onclick=exportAllData;$("#importInput").onchange=e=>{let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onerror=()=>dialog.alert(t("cong.alert.file_unreadable"));r.onload=()=>{let prev=clone(store.st);try{let parsed=JSON.parse(r.result);if(!isValidState(parsed)){dialog.alert(t("cong.alert.not_a_backup"));return}makeBackup("cong.msg.before_import");store.st=parsed;migrate();store.st.activeId=store.st.activeId||store.st.congresses[0]?.id;save();render()}catch(err){store.st=prev;dialog.alert(t("cong.alert.import_failed",{error:err.message}))}finally{e.target.value=""}};r.readAsText(f)};window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();store.deferredPrompt=e;$("#installBtn").classList.remove("hidden")});$("#installBtn").onclick=()=>{if(store.deferredPrompt){store.deferredPrompt.prompt();store.deferredPrompt=null;$("#installBtn").classList.add("hidden")}};if(typeof CWUpdate!=="undefined")CWUpdate.init({swUrl:"service-worker.js",ui:"silent",hubHref:"../index.html"});setInterval(save,5*60*1000);window.addEventListener("beforeunload",e=>{if($$("dialog[open]").length){e.preventDefault();e.returnValue=""}})}
-document.addEventListener("DOMContentLoaded",()=>{try{self.CWDocLang?.init({module:"congress-project",langs:["uk","ru","de"],apply:false});installBatchPdfActions();bind();$("#separatePdfsBtn").onclick=exportSeparatePdfs;$("#lettersExportSeparateBtn").onclick=exportSeparatePdfs;initI18n(render);
+flushNow("reset");
+render()
+})
+}
+};
+$("#deleteCongressBtn").onclick=async()=>{
+let c=A();
+if(c&&(await dialog.confirm(t("cong.confirm.delete_congress",{name:c.name}),{danger:true}))&&A()===c){
+makeBackup("cong.backup.before_delete_congress");
+store.st.congresses=store.st.congresses.filter(x=>x.id!==c.id);
+store.st.activeId=store.st.congresses[0]?.id||null;
+save();
+render()
+}
+};
+$("#addTaskBtn").onclick=()=>addTask(store.sel,false);
+$("#addSectionBtn").onclick=()=>addTask(store.sel,true);
+$("#checkProgramBtn").onclick=checkProgram;
+$("#lettersPrintAllBtn").onclick=allLetters;
+$("#lettersMarkAllBtn").onclick=()=>{
+if(!A())return;
+A().tasks.forEach(t=>{
+if(isLetterable(t)){
+t.letterSent=true;
+t.letterSentDate=today();
+t.status="Письмо отправлено"
+}
+});
+save();
+renderTasks();
+openLettersMode()
+};
+$("#printPlanBtn").onclick=()=>openPrintColumns();
+$("#printSelectedPlan").onclick=printSelectedPlan;
+$("#planFitZoomBtn").onclick=planFitZoom;
+$("#planFitReduceBtn").onclick=planFitReduce;
+$("#planFitTwoPagesBtn").onclick=planFitTwoPages;
+$("#planFitRotateBtn").onclick=planFitRotate;
+$("#orientationPrintBtn").onclick=()=>{
+let o=$("#printOrientation").value;
+$("#orientationDialog").close();
+let after=store.pendingPrintAfter;
+store.pendingPrintAfter=null;
+printWithOrientation(store.pendingPrintHTML,o,store.pendingPrintFilename,undefined,undefined,after)
+};
+$("#saveEditBtn").onclick=saveEdit;
+$("#duplicateTaskBtn").onclick=()=>duplicateCurrent(false);
+$("#duplicateTaskEmptyBtn").onclick=()=>duplicateCurrent(true);
+$("#addEditParticipant").onclick=()=>{
+let p=getParts();
+p.push({name:"",congregation:""});
+drawParts(p)
+};
+initEtToggles();
+$("#quickTime").onchange=e=>{
+if(e.target.value)$("#eTime").value=tv(e.target.value)
+};
+$("#timeMinus").onclick=()=>$("#eTime").value=addMin($("#eTime").value,-5);
+$("#timePlus").onclick=()=>$("#eTime").value=addMin($("#eTime").value,5);
+$("#timeClear").onclick=()=>$("#eTime").value="";
+$("#printLetterBtn").onclick=printLetter;
+$("#composerEditBtn").onclick=toggleComposerEdit;
+$("#composerCopyBtn").onclick=copyComposerText;
+$("#composerSaveBtn").onclick=saveComposerToArchive;
+$("#allLettersBtn").onclick=allLetters;
+$("#previewTemplateBtn").onclick=()=>{
+if(!A())return;
+let task=A().tasks.find(x=>!isSection(x))||A().tasks[0];
+if(task)openLetter(task.id)
+};
+$("#resetLetterBtn").onclick=async()=>{
+if(await dialog.confirm(t("cong.confirm.reset_letter"),{danger:true})){
+store.st.settings=baseSettings();
+save();
+renderSettings();
+renderLists()
+}
+};
+["congressName","congressPlace","congressDate"].forEach(id=>$("#"+id).oninput=e=>{
+let c=A();
+if(!c)return;
+let m={congressName:"name",congressPlace:"place",congressDate:"date"};
+c[m[id]]=e.target.value;
+save();
+render()
+});
+["letterFont","letterFontSize"].forEach(id=>$("#"+id).oninput=e=>{
+let m={letterFont:"font",letterFontSize:"fontSize"};
+S()[m[id]]=e.target.value;
+save()
+});
+$("#letterLanguage").onchange=e=>{
+self.CWDocLang?.set(e.target.value);
+renderSettings()
+};
+$("#exportBtn").onclick=exportAllData;
+$("#importInput").onchange=e=>{
+let f=e.target.files[0];
+if(!f)return;
+let r=new FileReader();
+r.onerror=()=>dialog.alert(t("cong.alert.file_unreadable"));
+r.onload=()=>{
+let prev=clone(store.st);
+try{
+let parsed=JSON.parse(r.result);
+if(!isValidState(parsed)){
+  dialog.alert(t("cong.alert.not_a_backup"));
+  return
+}
+makeBackup("cong.msg.before_import");
+store.st=parsed;
+migrate();
+store.st.activeId=store.st.activeId||store.st.congresses[0]?.id;
+save();
+render()
+}catch(err){
+store.st=prev;
+dialog.alert(t("cong.alert.import_failed",{error:err.message}))
+}finally{
+e.target.value=""
+}
+};
+r.readAsText(f)
+};
+window.addEventListener("beforeinstallprompt",e=>{
+e.preventDefault();
+store.deferredPrompt=e;
+$("#installBtn").classList.remove("hidden")
+});
+$("#installBtn").onclick=()=>{
+if(store.deferredPrompt){
+store.deferredPrompt.prompt();
+store.deferredPrompt=null;
+$("#installBtn").classList.add("hidden")
+}
+};
+if(typeof CWUpdate!=="undefined")CWUpdate.init({swUrl:"service-worker.js",ui:"silent",hubHref:"../index.html"});
+setInterval(save,5*60*1000);
+window.addEventListener("beforeunload",e=>{
+if($$("dialog[open]").length){
+e.preventDefault();
+e.returnValue=""
+}
+})
+}
+document.addEventListener("DOMContentLoaded",()=>{
+  try{
+    self.CWDocLang?.init({module:"congress-project",langs:["uk","ru","de"],apply:false});
+    installBatchPdfActions();
+    bind();
+    $("#separatePdfsBtn").onclick=exportSeparatePdfs;
+    $("#lettersExportSeparateBtn").onclick=exportSeparatePdfs;
+    initI18n(render);
 // Данные лежат в общей базе (фаза 3), а чтение IndexedDB асинхронно — значит
 // load() должен дождаться. У ожидания есть предел внутри CWState: недоступная
 // или заблокированная база означает работу на прежнем ключе, а не «модуль не
@@ -77,7 +298,9 @@ Promise.all([initState(),senderReady]).then(()=>{load();announceParked();initMob
 // не выполнялся НИКОГДА. Разбор: docs/documents/02-templates-migration-audit.md.
 // Своя ветка ошибок обязательна: сбой переноса не должен уходить в errorBox
 // запуска, модуль при нём работает на прежнем источнике.
-templatesReady.then(()=>adoptTemplates()).then(res=>{if(res==="failed")showStartupNotice(t("cong.alert.templates_move_failed"))}).catch(e=>console.error("Конгрессы: хранилище шаблонов недоступно",e));
+templatesReady.then(()=>adoptTemplates()).then(res=>{
+  if(res==="failed")showStartupNotice(t("cong.alert.templates_move_failed"))
+}).catch(e=>console.error("Конгрессы: хранилище шаблонов недоступно",e));
 }).catch(startupFailed);
 // Общий справочник собраний (фаза 5, шаг 5) подпитывает автодополнение поля
 // собрания. Запуск его НЕ ждёт: до готовности datalist ровно прежний, а после
