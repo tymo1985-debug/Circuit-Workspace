@@ -5,6 +5,15 @@ const APP_VERSION = (self.CW_MODULES && self.CW_MODULES['pioneer-school']
   ? self.CW_MODULES['pioneer-school'].version
   : '');
 
+/* Общий диалог вместо alert/confirm/prompt браузера (аудит 09 U5, срез 5;
+   shared/dialog.js). Нет CWDialog — сообщение пропускается, на вопрос ответ
+   «нет», ввод — «отмена»: без согласия ничего не выполняется. */
+const Dlg = {
+  alert: (m) => (self.CWDialog ? self.CWDialog.alert(m) : Promise.resolve()),
+  confirm: (m, o) => (self.CWDialog ? self.CWDialog.confirm(m, o) : Promise.resolve(false)),
+  prompt: (m, o) => (self.CWDialog ? self.CWDialog.prompt(m, o) : Promise.resolve(null)),
+};
+
 let LESSONS_SEED = null;
 
 function $(sel, root = document) { return root.querySelector(sel); }
@@ -314,9 +323,9 @@ async function renderAnketa() {
   renderLocationsList(data.proposedLocations || []);
 
   $('#add-location-btn').onclick = async () => {
-    const name = prompt(T('ps.app.nazvanie_zala_carstva'));
+    const name = await Dlg.prompt(T('ps.app.nazvanie_zala_carstva'));
     if (!name) return;
-    const number = prompt(T('ps.app.nomer_sobraniya_odno_sobranie')) || '';
+    const number = (await Dlg.prompt(T('ps.app.nomer_sobraniya_odno_sobranie'))) || '';
     const d = await Anketa.get();
     d.proposedLocations = d.proposedLocations || [];
     d.proposedLocations.push({ hallName: name, hallNumber: number, notes: '' });
@@ -328,7 +337,7 @@ async function renderAnketa() {
     const d = await Anketa.get();
     d.unavailableDates = $('#unavailable-dates').value;
     await Anketa.save(d);
-    alert(T('ps.app.anketa_sohranena'));
+    Dlg.alert(T('ps.app.anketa_sohranena'));
   };
 }
 
@@ -374,7 +383,7 @@ async function renderAssignment() {
     const errors = Assignment.validate(payload);
     if (errors.length) return Validators.showErrors(errors);
     await Assignment.save(payload);
-    alert(T('ps.app.naznachenie_sohraneno'));
+    Dlg.alert(T('ps.app.naznachenie_sohraneno'));
     renderDashboard();
   };
 
@@ -479,7 +488,7 @@ async function renderRegistration() {
 
   $('#save-reg-config-btn').onclick = async () => {
     await Registration.saveConfig(collectConfig());
-    alert(T('ps.app.nastroyki_sohraneny'));
+    Dlg.alert(T('ps.app.nastroyki_sohraneny'));
   };
 
   $('#generate-interactive-pdf-btn').onclick = async () => {
@@ -507,7 +516,7 @@ async function renderRegistration() {
       if (!(await PSPdf.ensure('pdf'))) return;
       await PdfExport.downloadRegistrationBlankForm(await Registration.getConfig());
     } catch (e) {
-      alert(T('ps.app.pdf_failed', { error: e.message }));
+      Dlg.alert(T('ps.app.pdf_failed', { error: e.message }));
     }
   };
 
@@ -535,7 +544,7 @@ async function renderRegistration() {
       ['#reg-lastname', '#reg-firstname', '#reg-email', '#reg-phone', '#reg-address', '#reg-congregation', '#reg-reason', '#reg-special-needs', '#reg-notes'].forEach((s) => $(s).value = '');
       renderRegistrationsTable(await Registration.list());
       renderDashboard();
-    } catch (e) { alert(e.message); }
+    } catch (e) { Dlg.alert(e.message); }
   };
 
   // Причина — только при «Нет» (Ф2: тогда она обязательна, см. validate).
@@ -663,14 +672,14 @@ function renderRegistrationsTable(list) {
       const reg = list.find((r) => r.id === btn.dataset.id);
       if (!reg) return;
       if (!reg.congregation) {
-        const congregation = prompt(T('ps.app.v_formulyare_net_polya'));
+        const congregation = await Dlg.prompt(T('ps.app.v_formulyare_net_polya'));
         if (congregation === null) return;
         reg.congregation = congregation;
       }
       await Registration.convertToStudent(reg);
       renderRegistrationsTable(await Registration.list());
       renderDashboard();
-      alert(T('ps.app.uchaschiysya_dobavlen_v_razdel'));
+      Dlg.alert(T('ps.app.uchaschiysya_dobavlen_v_razdel'));
     };
   });
 }
@@ -694,7 +703,7 @@ async function renderSubstitutes() {
       $('#s-name').value = ''; $('#s-age').value = ''; $('#s-rank').value = ''; $('#s-approved').value = 'false';
       renderSubstitutesList(await Substitutes.list());
     } catch (e) {
-      alert(e.message);
+      Dlg.alert(e.message);
     }
   };
 }
@@ -738,15 +747,15 @@ function closeModal() { $('#modal-root').innerHTML = ''; }
 let composerState = null;
 
 async function openLetterComposer(student) {
-  if (!Letters.available()) return alert(T('ps.docs.unavailable'));
+  if (!Letters.available()) return void Dlg.alert(T('ps.docs.unavailable'));
   let doc;
   try {
     doc = await Letters.build(student);
   } catch (error) {
     console.error(error);
-    return alert(T('ps.docs.build_failed'));
+    return void Dlg.alert(T('ps.docs.build_failed'));
   }
-  if (!doc) return alert(T('ps.docs.build_failed'));
+  if (!doc) return void Dlg.alert(T('ps.docs.build_failed'));
 
   composerState = { doc, student, edited: false };
 
@@ -782,7 +791,7 @@ async function openLetterComposer(student) {
   $('#doc-pdf-btn').onclick = () => pdfComposerDoc();
   $('#doc-history-btn').onclick = async () => {
     const saved = await Letters.snapshot(currentComposerDoc(), composerState.student, 'manual', composerState.edited);
-    alert(saved ? T('ps.docs.saved') : T('ps.docs.build_failed'));
+    Dlg.alert(saved ? T('ps.docs.saved') : T('ps.docs.build_failed'));
   };
 }
 
@@ -822,7 +831,7 @@ function printComposerDoc() {
     // В общий слой это не уехало: у Клиндария документ приходит размеченным.
     css: 'body{white-space:pre-wrap}',
     html: `<h1>${esc(doc.title)}</h1>${esc(doc.body)}`,
-    onBlocked: () => alert(T('ps.docs.print_blocked')),
+    onBlocked: () => Dlg.alert(T('ps.docs.print_blocked')),
   });
   if (!ok) return;
   Letters.snapshot(doc, composerState.student, 'print', composerState.edited);
@@ -842,7 +851,7 @@ async function pdfComposerDoc() {
       filename: Letters.filename(composerState.student)
     });
   } catch (error) {
-    return alert(T('ps.app.pdf_failed', { error: error.message }));
+    return void Dlg.alert(T('ps.app.pdf_failed', { error: error.message }));
   }
   Letters.snapshot(doc, composerState.student, 'print', composerState.edited);
 }
@@ -1034,12 +1043,12 @@ async function renderStudents() {
       const updatedStudents = await Students.list();
       renderStudentsTable(updatedStudents, classesNow, cols);
       renderDashboard();
-    } catch (e) { alert(e.message); }
+    } catch (e) { Dlg.alert(e.message); }
   };
 
   $('#add-column-btn').onclick = async () => {
     const label = $('#new-col-label').value.trim();
-    if (!label) return alert(T('ps.app.ukazhite_nazvanie_stolbca'));
+    if (!label) return void Dlg.alert(T('ps.app.ukazhite_nazvanie_stolbca'));
     const type = $('#new-col-type').value;
     const options = type === 'select'
       ? $('#new-col-options').value.split(',').map((s) => s.trim()).filter(Boolean).map((s) => ({ value: s, label: s }))
@@ -1054,14 +1063,14 @@ async function renderStudents() {
       renderClassSelect(classesForForm); // см. комментарий в #add-student-btn
       renderStudentsTableHead(newCols);
       renderStudentsTable(await Students.list(), classesForForm, newCols);
-    } catch (e) { alert(e.message); }
+    } catch (e) { Dlg.alert(e.message); }
   };
 
   $('#pdf-import-parse-btn').onclick = () => handlePdfImportParse();
   $('#open-export-picker-btn').onclick = () => openExportPicker();
   $('#export-all-formulaires-btn').onclick = async () => {
     const st = await Students.list();
-    if (!st.length) return alert(T('ps.app.spisok_uchaschihsya_pust'));
+    if (!st.length) return void Dlg.alert(T('ps.app.spisok_uchaschihsya_pust'));
     const cols = await Students.getColumns();
     const cls = await DB.list('classes');
     const byId = Object.fromEntries(cls.map((c) => [c.id, c]));
@@ -1132,7 +1141,7 @@ function renderColumnsManager(columns) {
   });
   $all('.col-remove', el).forEach((btn) => {
     btn.onclick = async () => {
-      if (!confirm(T('ps.app.udalit_etot_stolbec_znacheniya'))) return;
+      if (!(await Dlg.confirm(T('ps.app.udalit_etot_stolbec_znacheniya'), { danger: true }))) return;
       try {
         await Students.removeColumn(btn.dataset.key);
         const cols = await Students.getColumns();
@@ -1142,7 +1151,7 @@ function renderColumnsManager(columns) {
         renderClassSelect(classes);
         renderStudentsTableHead(cols);
         renderStudentsTable(await Students.list(), classes, cols);
-      } catch (e) { alert(e.message); }
+      } catch (e) { Dlg.alert(e.message); }
     };
   });
 }
@@ -1201,7 +1210,7 @@ function renderStudentsTable(students, classes, columns) {
         } catch (e) {
           /* Проверка (например, пустая фамилия) раньше падала молча: поле выглядело
              сохранённым, а в базе оставалось старое. Говорим причину и возвращаем значение. */
-          alert(e.message);
+          Dlg.alert(e.message);
           const stored = await DB.get('students', studentId);
           input.value = ((stored && stored.values) || {})[c.key] ?? '';
           return;
@@ -1260,7 +1269,7 @@ async function handlePdfImportParse() {
   const input = $('#pdf-import-input');
   const status = $('#pdf-import-status');
   const file = input.files[0];
-  if (!file) { alert(T('ps.app.vyberite_pdf_fayl')); return; }
+  if (!file) { Dlg.alert(T('ps.app.vyberite_pdf_fayl')); return; }
   status.textContent = T('ps.app.razbirayu_pdf');
   if (!(await PSPdf.ensure('import'))) { status.textContent = ''; return; }
   try {
@@ -1607,7 +1616,7 @@ function renderDispatchDetail(group, config) {
   $('#dispatch-preview').onclick = async () => {
     const names = group.invitees.map((s) => Students.fullName(s));
     const doc = await Letters.buildFor(Letters.ELDERS, await Letters.congregationData(group, names, { deadline: group.deadline }));
-    if (!doc) return alert(T('ps.docs.build_failed'));
+    if (!doc) return void Dlg.alert(T('ps.docs.build_failed'));
     openModal(`<h2>${esc(doc.title)}</h2><div class="doc-paper" id="doc-paper"></div>
       <div class="modal-close-row"><button class="md-btn md-btn-text" id="doc-close-btn">${esc(T('common.close'))}</button></div>`);
     $('#doc-paper').textContent = doc.body;
@@ -1622,7 +1631,7 @@ function renderDispatchDetail(group, config) {
   }
   if ($('#dispatch-unmark')) {
     $('#dispatch-unmark').onclick = async () => {
-      if (!confirm(T('ps.dispatch.unmark_confirm'))) return;
+      if (!(await Dlg.confirm(T('ps.dispatch.unmark_confirm')))) return;
       await Dispatch.unmarkSent(group);
       renderDispatch();
     };
@@ -1654,16 +1663,16 @@ async function downloadDispatchZip(groups, all) {
   } catch (error) {
     console.error(error);
     if (status) status.textContent = '';
-    alert(T('ps.dispatch.zip_failed', { error: error.message }));
+    Dlg.alert(T('ps.dispatch.zip_failed', { error: error.message }));
   }
 }
 
 async function openDispatchReminder(groups) {
-  if (!groups.length) return alert(T('ps.dispatch.no_overdue'));
+  if (!groups.length) return void Dlg.alert(T('ps.dispatch.no_overdue'));
   const items = [];
   for (const group of groups) {
     const doc = await Dispatch.reminder(group);
-    if (!doc) return alert(T('ps.docs.build_failed'));
+    if (!doc) return void Dlg.alert(T('ps.docs.build_failed'));
     items.push({ group, doc, links: Dispatch.links(group, doc) });
   }
   openModal(`
@@ -1688,7 +1697,7 @@ async function openDispatchReminder(groups) {
   $all('.dispatch-copy').forEach((btn) => {
     btn.onclick = async () => {
       const i = Number(btn.dataset.i);
-      try { await navigator.clipboard.writeText(items[i].doc.body); } catch (e) { return alert(e.message); }
+      try { await navigator.clipboard.writeText(items[i].doc.body); } catch (e) { return void Dlg.alert(e.message); }
       btn.textContent = T('ps.dispatch.copied');
       done(i);
     };
@@ -1810,7 +1819,7 @@ async function renderTextbooks() {
     $('#cls-preview').focus && $('#cls-preview').scrollIntoView({ block: 'nearest' });
   };
   $('#cls-propose').onclick = () => propose('unclassed');
-  $('#cls-redistribute').onclick = () => { if (confirm(T('ps.cls.redistribute_confirm'))) propose('all'); };
+  $('#cls-redistribute').onclick = async () => { if (await Dlg.confirm(T('ps.cls.redistribute_confirm'))) propose('all'); };
   $('#cls-add').onclick = async () => {
     const list = await PSClasses.list();
     await PSClasses.add(T('ps.cls.default_name', { n: list.length + 1 }));
@@ -1831,7 +1840,7 @@ async function renderTextbooks() {
   $all('.cls-teacher', cols).forEach((inp) => { inp.onchange = () => PSClasses.update(inp.dataset.id, { [inp.dataset.key]: inp.value }); });
   $all('.cls-remove', cols).forEach((b) => {
     b.onclick = async () => {
-      try { await PSClasses.remove(b.dataset.id, await Students.list()); } catch (e) { alert(e.message); }
+      try { await PSClasses.remove(b.dataset.id, await Students.list()); } catch (e) { Dlg.alert(e.message); }
       countInput.dataset.touched = '';
       renderTextbooks();
     };
@@ -2107,14 +2116,14 @@ function taskPrintSlips(ctx, cls) {
       ${txt.description ? `<p class="pre">${esc(txt.description)}</p>` : ''}
     </section>`;
   }).filter(Boolean);
-  if (!slips.length) return alert(T('ps.task.print_empty'));
+  if (!slips.length) return void Dlg.alert(T('ps.task.print_empty'));
   CWPrint.document({
     title: L('doc.ps.task.title') + ' · ' + cls.name,
     lang: docLang,
     css: '.slip{border:1px solid #999;border-radius:6px;padding:10pt 12pt;margin:0 0 10pt;break-inside:avoid}'
       + '.slip h2{font-size:12pt;margin:0 0 6pt}.slip p{margin:0 0 4pt}.slip .ln{border-bottom:1px solid #ccc;padding-bottom:3pt}.pre{white-space:pre-wrap}',
     html: slips.join(''),
-    onBlocked: () => alert(T('ps.docs.print_blocked')),
+    onBlocked: () => Dlg.alert(T('ps.docs.print_blocked')),
   });
 }
 
@@ -2295,7 +2304,7 @@ async function renderSchedule() {
   $('#sch-reset').hidden = !changed;
   $('#sch-reset').textContent = T('ps.sch.reset_all', { n: changed });
   $('#sch-reset').onclick = async () => {
-    if (!confirm(T('ps.sch.reset_all_confirm'))) return;
+    if (!(await Dlg.confirm(T('ps.sch.reset_all_confirm'), { danger: true }))) return;
     await PSSchedule.resetAll();
     renderSchedule();
   };
@@ -2366,7 +2375,7 @@ async function renderSchedule() {
       const startEl = $(`.sch-t[data-id="${id}"][data-f="start"]`);
       const endEl = $(`.sch-t[data-id="${id}"][data-f="end"]`);
       if (!PSSchedule.validTime(startEl.value) || !PSSchedule.validTime(endEl.value) || startEl.value >= endEl.value) {
-        alert(T('ps.sch.time_invalid'));
+        Dlg.alert(T('ps.sch.time_invalid'));
         return renderSchedule();
       }
       await PSSchedule.setTime(id, startEl.value, endEl.value);
@@ -2415,7 +2424,7 @@ function schPrint(ctx, cls) {
       + 'th,td{border:1px solid #999;padding:3pt;vertical-align:top}th{font-size:9pt}.sl{margin:0 0 4pt}.ch{background:#f3f3f3}'
       + '.brk,.song{color:#555;margin:0 0 4pt}ul{margin:2pt 0 0 10pt;padding:0}h1{font-size:12pt;margin:0 0 2pt}.sub{margin:0 0 6pt}',
     html: `<h1>${esc(L('doc.ps.sch.title'))}</h1>${teachers ? `<p class="sub">${esc(teachers)}</p>` : ''}<table><thead><tr>${head}</tr></thead><tbody><tr>${days.map(cell).join('')}</tr></tbody></table>${changed ? `<p>* ${esc(L('doc.ps.sch.changed'))}</p>` : ''}`,
-    onBlocked: () => alert(T('ps.docs.print_blocked')),
+    onBlocked: () => Dlg.alert(T('ps.docs.print_blocked')),
   });
 }
 
@@ -2507,7 +2516,7 @@ async function renderAfterSchool() {
     : `<p class="hint">${esc(T('ps.after.att_empty'))}</p>`;
 
   const mark = async (id, value, reason) => {
-    try { await AfterSchool.mark(id, value, reason); } catch (e) { return alert(e.message); }
+    try { await AfterSchool.mark(id, value, reason); } catch (e) { return void Dlg.alert(e.message); }
     renderAfterSchool();
   };
   $all('.ps-att', $('#as-attendance')).forEach((box) => {
@@ -2523,7 +2532,7 @@ async function renderAfterSchool() {
     });
     box.querySelector('.ps-att-reason-save').onclick = () => {
       const reason = box.querySelector('.ps-att-reason-in').value.trim();
-      if (!reason) return alert(T('ps.pioneer.err.reason'));
+      if (!reason) return void Dlg.alert(T('ps.pioneer.err.reason'));
       mark(s.id, 'notAttended', reason);
     };
   });
@@ -2578,7 +2587,7 @@ async function renderAfterSchool() {
     renderAfterSchool();
   };
   $('#export-s253-pdf').onclick = async () => {
-    if (rep.open.length && !confirm(T('ps.after.warn_open', { n: rep.open.length }) + '\n\n' + T('ps.after.pdf_anyway'))) return;
+    if (rep.open.length && !(await Dlg.confirm(T('ps.after.warn_open', { n: rep.open.length }) + '\n\n' + T('ps.after.pdf_anyway')))) return;
     if (!(await PSPdf.ensure('pdf'))) return;
     const fresh = AfterSchool.report(await Students.list(), await AfterSchool.get());
     await PdfExport.downloadS253(fresh);
@@ -2587,7 +2596,7 @@ async function renderAfterSchool() {
     const cur = Schools.current();
     if (!cur || cur.completed) return;
     const lead = rep.open.length ? T('ps.after.warn_open', { n: rep.open.length }) + '\n\n' : '';
-    if (!confirm(lead + T('ps.school.complete_confirm', { school: Schools.label(cur) }))) return;
+    if (!(await Dlg.confirm(lead + T('ps.school.complete_confirm', { school: Schools.label(cur) })))) return;
     await Schools.complete(cur.id);
     rerenderCurrentRoute();
   };
@@ -2618,7 +2627,7 @@ async function renderSignLanguage() {
     d.materialsChecklist = d.materialsChecklist || {};
     $all('.sl-check').forEach((cb) => { d.materialsChecklist[cb.dataset.key] = cb.checked; });
     await SignLanguage.save(d);
-    alert(T('ps.app.sohraneno'));
+    Dlg.alert(T('ps.app.sohraneno'));
   };
 }
 
@@ -2643,16 +2652,16 @@ function initBackup() {
   $('#import-backup-input').onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    if (!confirm(T('ps.app.import_zamenit_tekuschie_dannye'))) return;
+    if (!(await Dlg.confirm(T('ps.app.import_zamenit_tekuschie_dannye'), { danger: true }))) return;
     const text = await file.text();
     try {
       const dump = JSON.parse(text);
       await DB.importAll(dump);
-      alert(T('ps.app.dannye_vosstanovleny'));
+      Dlg.alert(T('ps.app.dannye_vosstanovleny'));
       renderSchoolSwitch();
       showRoute('dashboard');
     } catch (err) {
-      alert(T('ps.app.backup_read_failed', { error: err.message }));
+      Dlg.alert(T('ps.app.backup_read_failed', { error: err.message }));
     }
   };
 }
@@ -2790,7 +2799,7 @@ async function openTrashConfirm(school) {
   };
   $('#ps-trash-cancel').onclick = openSchoolsModal;
   $('#ps-trash-ok').onclick = async () => {
-    try { await Schools.trash(school.id); } catch (e) { return alert(e.message); }
+    try { await Schools.trash(school.id); } catch (e) { return void Dlg.alert(e.message); }
     psTrashOpen = true;
     openSchoolsModal();
     rerenderCurrentRoute();
@@ -2821,7 +2830,7 @@ async function openAnonymizeConfirm(school) {
   $('#ps-anon-ok').onclick = async () => {
     const btn = $('#ps-anon-ok');
     btn.disabled = true;
-    try { await Schools.anonymize(school.id); } catch (e) { btn.disabled = false; return alert(e.message); }
+    try { await Schools.anonymize(school.id); } catch (e) { btn.disabled = false; return void Dlg.alert(e.message); }
     psArchiveOpen = true;
     openSchoolsModal();
     rerenderCurrentRoute();
@@ -2880,7 +2889,7 @@ function openSchoolsModal() {
   $all('[data-school-complete]', box).forEach((btn) => {
     btn.onclick = async () => {
       const school = list.find((x) => x.id === btn.dataset.schoolComplete);
-      if (!confirm(T('ps.school.complete_confirm', { school: Schools.label(school) }))) return;
+      if (!(await Dlg.confirm(T('ps.school.complete_confirm', { school: Schools.label(school) })))) return;
       await Schools.complete(school.id);
       openSchoolsModal();
       rerenderCurrentRoute();
@@ -2889,8 +2898,8 @@ function openSchoolsModal() {
   $all('[data-school-reopen]', box).forEach((btn) => {
     btn.onclick = async () => {
       const school = list.find((x) => x.id === btn.dataset.schoolReopen);
-      if (!confirm(T('ps.school.reopen_confirm', { school: Schools.label(school) }))) return;
-      try { await Schools.reopen(school.id); } catch (e) { return alert(e.message); }
+      if (!(await Dlg.confirm(T('ps.school.reopen_confirm', { school: Schools.label(school) })))) return;
+      try { await Schools.reopen(school.id); } catch (e) { return void Dlg.alert(e.message); }
       openSchoolsModal();
       rerenderCurrentRoute();
     };
@@ -2900,8 +2909,8 @@ function openSchoolsModal() {
   $all('[data-school-archive]', box).forEach((btn) => {
     btn.onclick = async () => {
       const school = list.find((x) => x.id === btn.dataset.schoolArchive);
-      if (!confirm(T('ps.school.archive_confirm', { school: Schools.label(school) }))) return;
-      try { await Schools.archive(school.id); } catch (e) { return alert(e.message); }
+      if (!(await Dlg.confirm(T('ps.school.archive_confirm', { school: Schools.label(school) })))) return;
+      try { await Schools.archive(school.id); } catch (e) { return void Dlg.alert(e.message); }
       openSchoolsModal();
       rerenderCurrentRoute();
     };
@@ -2909,7 +2918,7 @@ function openSchoolsModal() {
   $all('[data-school-unarchive]', box).forEach((btn) => {
     btn.onclick = async () => {
       const school = list.find((x) => x.id === btn.dataset.schoolUnarchive);
-      try { await Schools.unarchive(school.id); } catch (e) { return alert(e.message); }
+      try { await Schools.unarchive(school.id); } catch (e) { return void Dlg.alert(e.message); }
       openSchoolsModal();
       rerenderCurrentRoute();
     };
@@ -2924,7 +2933,7 @@ function openSchoolsModal() {
   });
   $all('[data-school-restore]', box).forEach((btn) => {
     btn.onclick = async () => {
-      try { await Schools.restoreFromTrash(btn.dataset.schoolRestore); } catch (e) { return alert(e.message); }
+      try { await Schools.restoreFromTrash(btn.dataset.schoolRestore); } catch (e) { return void Dlg.alert(e.message); }
       psArchiveOpen = true;
       openSchoolsModal();
       rerenderCurrentRoute();
@@ -2933,15 +2942,15 @@ function openSchoolsModal() {
   $all('[data-school-purge]', box).forEach((btn) => {
     btn.onclick = async () => {
       const school = Schools.trashed().find((x) => x.id === btn.dataset.schoolPurge);
-      if (!school || !confirm(T('ps.school.purge_confirm', { school: Schools.label(school) + ' · ' + school.year }))) return;
-      try { await Schools.purge(school.id); } catch (e) { return alert(e.message); }
+      if (!school || !(await Dlg.confirm(T('ps.school.purge_confirm', { school: Schools.label(school) + ' · ' + school.year }), { danger: true }))) return;
+      try { await Schools.purge(school.id); } catch (e) { return void Dlg.alert(e.message); }
       openSchoolsModal();
       rerenderCurrentRoute();
     };
   });
   $all('[data-school-lang]', box).forEach((sel) => {
     sel.onchange = async () => {
-      try { await Schools.setLanguage(sel.dataset.schoolLang, sel.value); } catch (e) { return alert(e.message); }
+      try { await Schools.setLanguage(sel.dataset.schoolLang, sel.value); } catch (e) { return void Dlg.alert(e.message); }
       renderSchoolSwitch();
     };
   });
@@ -2953,7 +2962,7 @@ function openSchoolsModal() {
       try {
         const school = await Schools.create({ language });
         await switchSchool(school.id);
-      } catch (e) { alert(e.message); }
+      } catch (e) { Dlg.alert(e.message); }
     };
   }
 }
@@ -3144,7 +3153,7 @@ async function openPioneerCard(studentId) {
       try {
         await Students.reinvite(school.id, studentId, open.id);
         $('#pc-error').textContent = '';
-        alert(T('ps.pioneer.reinvited', { name: Students.fullName(student), school: Schools.label(open) }));
+        Dlg.alert(T('ps.pioneer.reinvited', { name: Students.fullName(student), school: Schools.label(open) }));
         closeModal();
       } catch (e) { $('#pc-error').textContent = e.message; }
     };
@@ -3233,7 +3242,7 @@ window.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('unhandledrejection', (event) => {
     if (event.reason && event.reason.code === 'PS_READONLY') {
       event.preventDefault();
-      alert(event.reason.message);
+      Dlg.alert(event.reason.message);
     }
   });
 

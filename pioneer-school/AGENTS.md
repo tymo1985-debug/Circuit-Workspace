@@ -12,8 +12,10 @@
 
 ## Особенности модуля
 
-- **Версия в ДВУХ местах**: `js/app.js` и `sw.js` (`APP_VERSION`). Обе поднимать
-  вместе, иначе `check-versions.mjs` завалит гейт.
+- **Версия — только в `shared/version.js`** (`CW_MODULES`): `js/app.js` и `sw.js`
+  читают `APP_VERSION` оттуда, своих чисел у них нет.
+- Вопросы и сообщения — только через `Dlg` (`js/app.js`, общий `shared/dialog.js`);
+  системные alert/confirm/prompt запрещены храповиком `check-native-dialogs.mjs`.
 - Cache-first: правка `shared/*` требует патч-бампа.
 - Шрифт PDF — субсет Noto Sans (общий для всех модулей, Ф6), 900 глифов,
   пересобирается `scripts/build-pdf-font-subset.mjs`. **Урезанный шрифт молча

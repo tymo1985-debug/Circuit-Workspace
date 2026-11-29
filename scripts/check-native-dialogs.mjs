@@ -23,7 +23,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Потолок вызовов на модуль. 0 — модуль переведён на CWDialog. */
 const CEILING = {
   journal: 0,
-  'pioneer-school': 62,
+  'pioneer-school': 0,
   'congress-project': 0,
   'circuit-planner': 0,
   documents: 0,

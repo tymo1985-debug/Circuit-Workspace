@@ -9,7 +9,8 @@ const Validators = {
   },
   showErrors(errors) {
     if (!errors || !errors.length) return;
-    alert(errors.join('\n'));
+    /* Общий диалог (аудит 09 U5, срез 5); нет CWDialog — сообщение пропускается. */
+    if (self.CWDialog) self.CWDialog.alert(errors.join('\n'));
   }
 };
 

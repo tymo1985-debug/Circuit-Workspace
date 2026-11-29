@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+/**
+ * Circuit Workspace — scripts/live-pioneer-dialogs.mjs
+ *
+ * Аудит 09 U5, срез 5: в Школе пионеров нет системных окон браузера. Ввод —
+ * общий prompt (место встречи: два вопроса подряд), сообщения — общее окно,
+ * необратимое (удаление столбца) — общий диалог с опасной кнопкой. Ответ на
+ * диалог — со стороны теста (scripts/lib/cw-dialog.mjs).
+ *
+ *   node scripts/live-pioneer-dialogs.mjs   (playwright-core + Chromium)
+ */
+import { chromium } from 'playwright-core';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { onCwDialog } from './lib/cw-dialog.mjs';
+
+const ROOT = process.cwd();
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png',
+  '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.ico': 'image/x-icon',
+};
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split('?')[0]);
+  if (p.endsWith('/')) p += 'index.html';
+  const file = path.join(ROOT, p);
+  if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end('not found'); return; }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+  fs.createReadStream(file).pipe(res);
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const BASE = 'http://127.0.0.1:' + server.address().port;
+const CHROME = process.env.CHROME_PATH || (() => {
+  try {
+    const dir = fs.readdirSync('/opt/pw-browsers').find((d) => /^chromium-\d+$/.test(d));
+    if (dir) return ['chrome-linux64', 'chrome-linux'].map((sub) => path.join('/opt/pw-browsers', dir, sub, 'chrome')).find((p) => fs.existsSync(p));
+  } catch (e) { /* нет сборки Playwright */ }
+  return undefined;
+})();
+
+let failed = 0;
+const ok = (label, cond, extra) => {
+  if (cond) { console.log('  ✓ ' + label); return; }
+  failed++;
+  console.log('  ✗ ' + label + (extra === undefined ? '' : ' — ' + extra));
+};
+
+const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ru-RU' });
+const errors = [];
+let native = 0;
+const cw = [];
+let cwAnswer = true;
+let inputs = [];
+let page;
+await onCwDialog(ctx, async (d) => {
+  cw.push(d);
+  if (d.type === 'prompt' && cwAnswer) await page.fill('dialog.cw-dialog[open] input', inputs.shift() || '');
+  return cwAnswer;
+});
+page = await ctx.newPage();
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+page.on('pageerror', (e) => errors.push(String(e)));
+page.on('dialog', (d) => { native++; d.dismiss(); });
+const settle = (ms = 400) => page.waitForTimeout(ms);
+const press = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+const go = async (route) => { await page.evaluate((r) => { location.hash = r; }, route); await settle(700); };
+
+await page.goto(BASE + '/pioneer-school/index.html', { waitUntil: 'load' });
+await page.waitForFunction(() => !!window.CWDialog && typeof Dlg === 'object');
+await settle(800);
+
+console.log('\n1. Место встречи — два общих prompt подряд');
+await go('anketa');
+const places = () => page.locator('#locations-list .list-row').count();
+const p0 = await places();
+cw.length = 0; cwAnswer = false;
+await press('#add-location-btn');
+await settle(400);
+ok('«Отмена» на первом вопросе — место не добавлено', cw.length === 1 && cw[0].type === 'prompt' && (await places()) === p0, JSON.stringify(cw));
+cw.length = 0; cwAnswer = true; inputs = ['Зал U5', '12345'];
+await press('#add-location-btn');
+await settle(900);
+ok('два вопроса — общий prompt', cw.length === 2 && cw.every((d) => d.type === 'prompt'), JSON.stringify(cw));
+ok('место добавлено с номером', (await places()) === p0 + 1 && /Зал U5 \(12345\)/.test(await page.textContent('#locations-list')));
+
+console.log('\n2. Сообщение — общее окно');
+cw.length = 0;
+await press('#save-anketa-btn');
+await settle(700);
+ok('«Анкета сохранена» — общее окно', cw.length === 1 && cw[0].type === 'alert', JSON.stringify(cw));
+
+console.log('\n3. Удаление столбца — общий диалог с опасной кнопкой');
+await go('students');
+await page.evaluate(() => { document.getElementById('new-col-label').value = 'Столбец U5'; });
+await press('#add-column-btn');
+await settle(700);
+const hasCol = () => page.evaluate(() => Students.getColumns().then((c) => c.some((x) => x.label === 'Столбец U5')));
+ok('столбец добавлен', await hasCol());
+const removeCol = () => page.evaluate(() => Students.getColumns().then((c) => {
+  const key = c.find((x) => x.label === 'Столбец U5').key;
+  document.querySelector('.col-remove[data-key="' + key + '"]').click();
+}));
+cw.length = 0; cwAnswer = false;
+await removeCol();
+await settle(400);
+ok('спросил общий диалог', cw.length === 1 && cw[0].type === 'confirm', JSON.stringify(cw));
+ok('«Отмена» — столбец на месте', await hasCol());
+cw.length = 0; cwAnswer = true;
+await removeCol();
+await settle(700);
+ok('«ОК» — столбец удалён', !(await hasCol()));
+cw.length = 0;
+await page.evaluate(() => { document.getElementById('new-col-label').value = ''; });
+await press('#add-column-btn');
+await settle(400);
+ok('пустое название — сообщение общим окном', cw.length === 1 && cw[0].type === 'alert', JSON.stringify(cw));
+await page.screenshot({ path: '/tmp/pioneer-dialog.png' });
+
+console.log('\n4. Без системных окон');
+ok('системных alert/confirm/prompt не было', native === 0, native);
+ok('ошибок на странице нет', errors.length === 0, errors.join(' | '));
+
+await browser.close();
+server.close();
+console.log(failed ? '\n✗ Провалов: ' + failed : '\n✓ Школа пионеров: системных окон нет, общий диалог работает');
+process.exit(failed ? 1 : 0);

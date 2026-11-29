@@ -13,7 +13,7 @@ const PdfExport = {
   _requireJsPdf() {
     if (!window.jspdf || !window.jspdf.jsPDF) {
       const message = 'Библиотека для PDF не загрузилась. Проверьте подключение к интернету и обновите страницу.';
-      alert(message);
+      if (self.CWDialog) self.CWDialog.alert(message); // общий диалог (аудит 09 U5, срез 5)
       throw new Error(message);
     }
     return window.jspdf.jsPDF;

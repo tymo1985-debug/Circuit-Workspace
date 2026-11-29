@@ -41,6 +41,7 @@ const ASSETS = [
   '../shared/i18n.js',
   '../shared/docsview.js',
   '../shared/i18n/common.js',
+  '../shared/dialog.js',
   '../shared/escape.js',
   '../shared/dates.js',
   '../shared/pdfstack.js',
