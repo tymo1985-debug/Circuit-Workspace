@@ -600,6 +600,7 @@
 .cw-profile-retry { margin: 0; }
 .cw-profile-retry:has(> [hidden]) { display: none; }
 .cw-profile-status { margin: 0; color: var(--md-on-surface-variant); font: 400 12px/18px var(--md-font-family); }
+.cw-profile-note { margin: 0; color: var(--md-on-surface-variant); font: 400 12px/18px var(--md-font-family); } /* R5: всегда видна, в отличие от свёрнутых подсказок карточек */
 .cw-form__label {
   font: 400 12px/16px var(--md-font-family);
   letter-spacing: 0.4px;

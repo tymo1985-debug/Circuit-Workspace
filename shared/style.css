@@ -1465,6 +1465,18 @@ body.cw-root {
 .md-banner--success { border-color: var(--status-success);   background: var(--status-success-bg);   color: var(--status-success); }
 .md-banner--info    { border-color: var(--cw-module);        background: var(--cw-module-container); color: var(--cw-module-on-container); }
 
+/* iPhone: модуль открыт отдельным значком (shared/nav.js, аудит 09 Ф5 п.5).
+   Плавает над нижней навигацией, как снекбар, но держится до «Понятно». */
+.cw-ios-icon-bar {
+  position: fixed; left: var(--cw-space-3); right: var(--cw-space-3);
+  bottom: calc(var(--cw-space-4) + env(safe-area-inset-bottom, 0px));
+  max-width: 560px; margin: 0 auto; z-index: var(--cw-z-toast);
+  align-items: center; box-shadow: var(--md-elevation-3);
+}
+.cw-ios-icon-bar .md-banner__body { margin: 0; }
+.cw-ios-icon-bar .md-btn { min-height: 44px; }
+@media (max-width: 600px) { .cw-ios-icon-bar { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); } }
+
 /* --- 5.11 SaveStatus -------------------------------------------------------
    Единый индикатор автосохранения. Сейчас свой в Конгрессах (.save-status)
    и свой в Назначениях — с разной разметкой и разными цветами. */

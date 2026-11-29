@@ -386,6 +386,9 @@
               <span class="cw-form__label" data-i18n="profile.f_home">Дом (город или адрес)</span>
               <input id="profile-homeAddress" type="text" autocomplete="off" placeholder="Praha, Česká republika">
             </label>
+            <!-- R5 (аудит 09): адрес уходит во внешний сервис — сказать об этом
+                 там, где адрес вводится (shared/geocode.js, Nominatim). -->
+            <p class="cw-form__field--wide cw-profile-note" data-i18n="profile.home_osm">Чтобы найти координаты, адрес отправляется в OpenStreetMap.</p>
             <p class="cw-form__field--wide cw-profile-status" id="profileHomeStatus" aria-live="polite"></p>
             <!-- Координаты не нашлись (нет сети, неточный адрес) — повторить
                  поиск, не правя адрес (аудит 08, п.11). -->

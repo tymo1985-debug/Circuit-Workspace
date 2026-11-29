@@ -11,7 +11,7 @@
     "test:journal": "node scripts/live-journal-all.mjs",
     "test:template": "node scripts/live-template-integration.mjs",
     "test:csp": "node scripts/live-csp.mjs",
-    "test:release": "npm test && npm run test:smoke && npm run test:update && npm run test:device && npm run test:template && npm run test:csp && node scripts/live-planner-dialogs.mjs && node scripts/live-congress-dialogs.mjs && node scripts/live-docs-dialogs.mjs && node scripts/live-pioneer-dialogs.mjs"
+    "test:release": "npm test && npm run test:smoke && npm run test:update && npm run test:device && npm run test:template && npm run test:csp && node scripts/live-planner-dialogs.mjs && node scripts/live-congress-dialogs.mjs && node scripts/live-docs-dialogs.mjs && node scripts/live-pioneer-dialogs.mjs && node scripts/live-ios-icon.mjs"
   },
   "devDependencies": {
     "acorn": "8.18.0",

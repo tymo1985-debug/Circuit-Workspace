@@ -286,6 +286,52 @@
     makeModuleMenu(actions);
   }
 
+  /* iPhone: МОДУЛЬ СО СВОЕГО ЗНАЧКА (аудит 09, Ф5 п.5). На iOS у каждого
+     значка экрана «Домой» своё хранилище: модуль, добавленный отдельным
+     значком, не видит ни общего отправителя, ни профиля, ни данных, введённых
+     через хаб. Хаб в режиме приложения ставит метку `cw-hub-seen` (hub.js);
+     модуль внутри хаба живёт в том же хранилище и метку видит. Нет метки при
+     navigator.standalone === true (свойство есть только у iOS Safari) — это
+     отдельный значок: полоса «Этот значок не видит данные хаба» с «Понятно».
+     «Понятно» запоминается в хранилище этого же значка. Данные не трогаются. */
+  var HUB_SEEN_KEY = 'cw-hub-seen';
+  var IOS_ACK_KEY = 'cw-ios-icon-ack';
+
+  function iosIconWarning() {
+    try {
+      if (window.navigator.standalone !== true) return;
+      var ls = window.localStorage;
+      if (ls.getItem(HUB_SEEN_KEY) === '1' || ls.getItem(IOS_ACK_KEY) === '1') return;
+    } catch (e) { return; }
+    if (document.getElementById('cwIosIconBar')) return;
+    var bar = document.createElement('div');
+    bar.id = 'cwIosIconBar';
+    bar.className = 'md-banner md-banner--warn cw-ios-icon-bar';
+    bar.setAttribute('role', 'status');
+    var body = document.createElement('p');
+    body.className = 'md-banner__body';
+    var actions = document.createElement('div');
+    actions.className = 'md-banner__actions';
+    var ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'md-btn md-btn-tonal';
+    ok.id = 'cwIosIconOk';
+    var paint = function () {
+      body.textContent = label('common.ios_icon_text', 'Этот значок не видит данные хаба. Откройте модуль из хаба.');
+      ok.textContent = label('common.ios_icon_ok', 'Понятно');
+    };
+    paint();
+    if (window.CWI18n) window.CWI18n.onChange(paint);
+    ok.addEventListener('click', function () {
+      try { window.localStorage.setItem(IOS_ACK_KEY, '1'); } catch (e) { /* no-op */ }
+      bar.remove();
+    });
+    actions.appendChild(ok);
+    bar.appendChild(body);
+    bar.appendChild(actions);
+    document.body.appendChild(bar);
+  }
+
   window.CWNav = { appendModuleItems: appendModuleItems };
 
   function injectFab() {
@@ -319,7 +365,7 @@
     injectModuleMenu();
   }
 
-  function start() { inject(true); }
+  function start() { inject(true); iosIconWarning(); }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start);
