@@ -6,6 +6,7 @@ import { $, $$, dialog } from "./dom.js";
 import { init as initI18n, t } from "./i18n.js";
 import { allLetters, copyComposerText, openLetter, openLettersMode, printLetter, renderLetters, saveComposerToArchive, toggleComposerEdit, openDocsArchive } from "./letters.js";
 import { initScreens, onScreen } from "./screens.js";
+import { initDocLangChips } from "./doclang-chip.js";
 import { openPrintColumns, planFitReduce, planFitRotate, planFitTwoPages, planFitZoom, printSelectedPlan } from "./plan.js";
 import { exportSeparatePdfs, installBatchPdfActions } from "./batch-pdf.js";
 import { printWithOrientation } from "./printing.js";
@@ -30,7 +31,7 @@ export function showError(head,err){let b=$("#errorBox");if(!b)return;let msg=er
 function startupFailed(e){try{self.CWErrors?.note(e,"congress:start")}catch(x){}showError(t("cong.err.start"),e)}
 window.onerror=(m,u,l,c,e)=>{showError(t("cong.err.js"),e||m)};
 export function clearSelectionIfOutside(e){if(!store.sel)return;if(e.target.closest('dialog,.program-table,.sidebar,button,input,select,textarea,label,.md-topbar-v2,.md-menu'))return;store.sel=null;renderTasks()}
-export function bind(){onScreen("letters",renderLetters);initScreens();initMenu("#congressMoreBtn","#congressMoreMenu");initMenu("#printMenuBtn","#printMenu");initMenu("#duplicateMenuBtn","#duplicateMenu");
+export function bind(){onScreen("letters",renderLetters);initScreens();initDocLangChips();initMenu("#congressMoreBtn","#congressMoreMenu");initMenu("#printMenuBtn","#printMenu");initMenu("#duplicateMenuBtn","#duplicateMenu");
 // Дублирующее меню — первый .md-menu внутри native <dialog>. Escape на
 // открытом <dialog> закрывает его нативно как часть действия по умолчанию
 // той же клавиши, независимо от stopPropagation в initMenu() — это два

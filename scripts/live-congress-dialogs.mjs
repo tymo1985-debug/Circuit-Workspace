@@ -4,7 +4,8 @@
  *
  * Аудит 09 U5, срез 3: в Конгрессах нет системных окон браузера. Удаление
  * строки и серии — сразу и «Отменить» (та же строка на том же месте);
- * необратимое (конгресс) — общий диалог CWDialog. Ответ на диалог — со
+ * необратимое (конгресс) — общий диалог CWDialog. U4 — метка «Язык писем».
+ * Ответ на диалог — со
  * стороны теста (scripts/lib/cw-dialog.mjs).
  *
  *   node scripts/live-congress-dialogs.mjs   (playwright-core + Chromium)
@@ -136,6 +137,35 @@ ok('«Настройки» — конгресс, шаблон письма и д
 await page.click('#congScreens [data-screen="program"]');
 ok('назад в «Программу»', (await shown('program')) && (await page.locator('#congScreens [aria-current="page"]').getAttribute('data-screen')) === 'program');
 
+console.log('\n4б. Язык писем (U4)');
+const chip = (scope) => page.locator(scope + ' [data-doclang-chip]');
+const docLang = () => page.evaluate(() => CWDocLang.get());
+ok('метка у программы, писем, предпросмотра и печати плана', (await page.locator('[data-doclang-chip]').count()) === 4);
+ok('метка показывает язык писем', (await chip('[data-screen-panel="program"]').inputValue()) === await docLang());
+const uiLang = await page.evaluate(() => document.documentElement.lang);
+await chip('[data-screen-panel="program"]').selectOption('ru');
+await settle(200);
+ok('нажатие меняет язык писем, интерфейс не трогает', (await docLang()) === 'ru' && (await page.evaluate(() => document.documentElement.lang)) === uiLang);
+ok('все метки и поле «Язык» настроек — одно значение', await page.evaluate(() => [...document.querySelectorAll('[data-doclang-chip]'), document.getElementById('letterLanguage')].every((s) => s.value === 'ru')));
+await page.click('#congScreens [data-screen="letters"]');
+await page.locator('#lettersList [data-open]').first().click();
+await settle(300);
+ok('предпросмотр: метка в шапке — RU', await page.locator('#letterDialog').evaluate((d) => d.open) && (await chip('#letterDialog').inputValue()) === 'ru');
+await page.click('#composerEditBtn');
+cw.length = 0; cwAnswer = false;
+await chip('#letterDialog').selectOption('de');
+await settle(300);
+ok('разовая правка — общий диалог, «Отмена» оставляет язык', cw.length === 1 && cw[0].type === 'confirm' && (await docLang()) === 'ru' && (await chip('#letterDialog').inputValue()) === 'ru', JSON.stringify(cw));
+cwAnswer = true;
+await chip('#letterDialog').selectOption('de');
+await settle(300);
+ok('«Да» — язык сменён, письмо перерисовано без правки', (await docLang()) === 'de' && await page.evaluate(() => document.getElementById('letterPreview').contentEditable !== 'true' && document.getElementById('composerEditedFlag').hidden));
+await page.evaluate(() => document.getElementById('letterDialog').close());
+await chip('[data-screen-panel="letters"]').selectOption('uk');
+await settle(200);
+ok('из раздела «Письма» — тоже', (await docLang()) === 'uk' && (await chip('#printColumnsDialog').inputValue()) === 'uk');
+await page.click('#congScreens [data-screen="program"]');
+
 console.log('\n5. Телефон: полоса «Отменить» над навигацией');
 await page.setViewportSize({ width: 430, height: 900 });
 await settle(500);
@@ -154,6 +184,14 @@ await page.click('#congScreensBottom [data-screen="program"]');
 const fab = await page.evaluate(() => { const f = document.getElementById('mAddTaskBtn').getBoundingClientRect(); const n = document.getElementById('congScreensBottom').getBoundingClientRect(); return f.bottom <= n.top; });
 ok('плавающая кнопка над нижней панелью', fab, JSON.stringify(fabOverNav.n));
 await page.screenshot({ path: '/tmp/congress-u2-phone.png' });
+ok('на телефоне метка языка у программы видна', await chip('[data-screen-panel="program"] .head').isVisible());
+await page.click('#congScreensBottom [data-screen="letters"]');
+await page.locator('#lettersList [data-open]').first().click();
+await settle(300);
+ok('шапка предпросмотра с меткой не шире экрана', await page.evaluate(() => { const h = document.querySelector('#letterDialog .modal-head'); return h.scrollWidth <= h.clientWidth + 1; }));
+await page.screenshot({ path: '/tmp/congress-u4-phone.png' });
+await page.evaluate(() => document.getElementById('letterDialog').close());
+await page.click('#congScreensBottom [data-screen="program"]');
 
 console.log('\n6. Без системных окон');
 ok('системных alert/confirm/prompt не было', native === 0, native);

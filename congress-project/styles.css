@@ -2216,6 +2216,45 @@ dialog {
   outline: 2px solid var(--md-primary);
   outline-offset: 4px
 }
+/* «Язык писем: UK ▾» (аудит 09, U4) — язык БУМАГИ (CWDocLang), не
+   интерфейса. Внутри обычный select: клавиатура, экранный диктор и выбор на
+   телефоне работают без своей механики меню. Стоит у программы, писем,
+   предпросмотра и печати плана; js/doclang-chip.js держит все метки и поле
+   «Язык» в настройках письма в одном значении. */
+.doclang-chip {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  border: 1px solid var(--md-outline-variant);
+  background: var(--md-surface-container-low);
+  border-radius: 999px;
+  padding: 0 4px 0 12px;
+  font-weight: 400;
+  white-space: nowrap
+}
+.doclang-chip select {
+  width: auto;
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 4px;
+  font-weight: 600;
+  cursor: pointer
+}
+.head .doclang-chip {
+  margin-left: auto
+}
+.modal-actions .doclang-chip {
+  margin-right: auto
+}
+.letter-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px
+}
 .letter-docbar {
   display: flex;
   flex-wrap: wrap;
