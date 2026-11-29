@@ -2942,7 +2942,12 @@ function openSchoolsModal() {
   $all('[data-school-purge]', box).forEach((btn) => {
     btn.onclick = async () => {
       const school = Schools.trashed().find((x) => x.id === btn.dataset.schoolPurge);
-      if (!school || !(await Dlg.confirm(T('ps.school.purge_confirm', { school: Schools.label(school) + ' · ' + school.year }), { danger: true }))) return;
+      if (!school) return;
+      // Ф5: вместе со школой удаляются её выданные письма — назвать их число.
+      const letters = await Schools.countLetters(school.id, await Schools.pioneerIndex(school.id)).catch(() => 0);
+      const name = Schools.label(school) + ' · ' + school.year;
+      const msg = letters ? T('ps.school.purge_confirm_letters', { school: name, n: letters }) : T('ps.school.purge_confirm', { school: name });
+      if (!(await Dlg.confirm(msg, { danger: true }))) return;
       try { await Schools.purge(school.id); } catch (e) { return void Dlg.alert(e.message); }
       openSchoolsModal();
       rerenderCurrentRoute();

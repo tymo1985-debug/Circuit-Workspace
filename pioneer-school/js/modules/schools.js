@@ -220,23 +220,32 @@ const Schools = {
     return Number.isFinite(t) ? new Date(t + this.TRASH_DAYS * 86400000) : null;
   },
 
-  // Удалить навсегда — только из корзины.
+  // Удалить навсегда — только из корзины. Вместе со школой удаляются снимки
+  // её выданных писем в архиве документов (аудит 09, Ф5, решение Алекса
+  // 29.11.2026) — ДО удаления школы: без её пионеров письма уже не узнать.
+  // Сбой удаления писем — школа остаётся в корзине (повтор возможен).
   async purge(schoolId) {
     const school = DB.schools().find((s) => s.id === schoolId);
     if (!this.isTrashed(school)) throw new Error(T('ps.school.err.not_trashed'));
+    const letters = await this.purgeLetters(schoolId, await this.pioneerIndex(schoolId));
     await DB.purgeSchool(schoolId);
-    return true;
+    return { letters };
   },
 
-  // Удалить навсегда всё, что пролежало в корзине TRASH_DAYS. Возвращает
-  // число удалённых школ. Вызов — при старте модуля (Ф3).
+  // Удалить навсегда всё, что пролежало в корзине TRASH_DAYS, — тем же
+  // путём, что и вручную (письма → школа). Возвращает число удалённых школ.
+  // Школа, чьи письма удалить не вышло, остаётся до следующего запуска.
+  // Вызов — при старте модуля (Ф3).
   async purgeExpired(now = new Date()) {
     const due = this.trashed().filter((s) => {
       const d = this.purgeDate(s);
       return d && d.getTime() <= now.getTime();
     });
-    for (const s of due) await DB.purgeSchool(s.id);
-    return due.length;
+    let n = 0;
+    for (const s of due) {
+      try { await this.purge(s.id); n++; } catch (error) { console.warn('pioneer-school: школа не удалена из корзины', s.id, error); }
+    }
+    return n;
   }
 };
 

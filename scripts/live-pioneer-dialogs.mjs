@@ -4,7 +4,7 @@
  *
  * Аудит 09 U5, срез 5: в Школе пионеров нет системных окон браузера. Ввод —
  * общий prompt (место встречи: два вопроса подряд), сообщения — общее окно,
- * необратимое (удаление столбца) — общий диалог с опасной кнопкой. Ответ на
+ * необратимое (удаление столбца, школы из корзины) — общий диалог с опасной кнопкой. Ответ на
  * диалог — со стороны теста (scripts/lib/cw-dialog.mjs).
  *
  *   node scripts/live-pioneer-dialogs.mjs   (playwright-core + Chromium)
@@ -118,7 +118,34 @@ await settle(400);
 ok('пустое название — сообщение общим окном', cw.length === 1 && cw[0].type === 'alert', JSON.stringify(cw));
 await page.screenshot({ path: '/tmp/pioneer-dialog.png' });
 
-console.log('\n4. Без системных окон');
+console.log('\n4. Удалить школу навсегда — окно называет письма, письма удаляются (аудит 09, Ф5)');
+const schoolId = await page.evaluate(async () => {
+  const id = DB.currentSchool().id;
+  await Schools.complete(id);
+  await Schools.archive(id);
+  await Schools.trash(id);
+  await CWDocs.save({ templateId: 'sys.school.student.invitation', context: 'school.student.invitation', title: 'Письмо Ф5',
+    lang: 'ru', format: 'letter', subject: '', body: 'Текст', pages: [], edited: false,
+    ref: { module: 'pioneer-school', entity: 'student', id: 'f5-none' }, entityTitle: 'Ф5', data: { _school: id }, reason: 'manual' });
+  return id;
+});
+const letterCount = () => page.evaluate((id) => CWDocs.listAll({ module: 'pioneer-school' }).then((r) => r.filter((x) => x.data && x.data._school === id).length), schoolId);
+ok('письмо школы в архиве документов', (await letterCount()) === 1);
+const clickPurge = () => page.evaluate(async (id) => {
+  await openSchoolsModal();
+  document.querySelector('[data-school-purge="' + id + '"]').click();
+}, schoolId);
+cw.length = 0; cwAnswer = false;
+await clickPurge();
+await settle(900);
+ok('окно с числом писем и «нельзя отменить»', cw.length === 1 && cw[0].type === 'confirm' && /: 1\./.test(cw[0].message) && /нельзя отменить/.test(cw[0].message), JSON.stringify(cw));
+ok('«Отмена» — школа и письмо на месте', (await letterCount()) === 1 && (await page.evaluate((id) => Schools.trashed().some((s) => s.id === id), schoolId)));
+cw.length = 0; cwAnswer = true;
+await clickPurge();
+await settle(1200);
+ok('«ОК» — школа и её письмо удалены', (await letterCount()) === 0 && !(await page.evaluate((id) => DB.schools().some((s) => s.id === id), schoolId)));
+
+console.log('\n5. Без системных окон');
 ok('системных alert/confirm/prompt не было', native === 0, native);
 ok('ошибок на странице нет', errors.length === 0, errors.join(' | '));
 

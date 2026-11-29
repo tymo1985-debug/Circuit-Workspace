@@ -22,8 +22,9 @@ const LS = new Map();
 const localStorage = { getItem: (k) => (LS.has(k) ? LS.get(k) : null), setItem: (k, v) => LS.set(k, String(v)), removeItem: (k) => LS.delete(k) };
 const ok = (name, cond, extra) => { console.log((cond ? '  ✓ ' : '  ✗ ') + name + (cond ? '' : ' — ' + (extra || ''))); if (!cond) fails++; };
 
-function page() {
+function page(extra = {}) {
   const ctx = {
+    ...extra,
     indexedDB: idb, IDBKeyRange, localStorage, console, Intl, Date, Math, JSON, Promise, Error, setTimeout,
     T: (k, v) => k + (v ? JSON.stringify(v) : ''),
     PSDocLang: { get: () => 'ru' },
@@ -31,7 +32,9 @@ function page() {
   };
   ctx.window = ctx; ctx.self = ctx;
   vm.createContext(ctx);
-  for (const f of ['js/db.js', 'js/modules/history.js', 'js/modules/students.js', 'js/modules/schools.js', 'js/modules/anonymize.js']) {
+  const files = ['js/db.js', 'js/modules/history.js', 'js/modules/students.js', 'js/modules/schools.js', 'js/modules/anonymize.js'];
+  if (extra.CWDocs) files.push('js/modules/letters.js');
+  for (const f of files) {
     vm.runInContext(readFileSync(join(ROOT, 'pioneer-school', f), 'utf8'), ctx, { filename: f });
   }
   return ctx;
@@ -319,6 +322,48 @@ const LEGACY = {
     await q.DB.ready();
     const back2 = (await q.DB.inSchool(A).list('students')).find((x) => x.id === 'p1');
     ok('сырая копия хаба без реестра в базе → обезличено по localStorage', back2.values.lastName.includes('anon_name') && !back2.values.email);
+  }
+
+  console.log('9. Удаление из корзины удаляет письма школы (аудит 09, Ф5, 29.11.2026)');
+  {
+    const store = new Map();
+    let broken = false;
+    const CWDocs = {
+      available: () => true,
+      listAll: async ({ module }) => [...store.values()].filter((r) => r.module === module),
+      remove: async (id) => { if (broken) throw new Error('docs-down'); store.delete(id); },
+    };
+    const q = page({ CWDocs });
+    await q.DB.ready();
+    const A = q.DB.currentSchool().id;
+    await q.DB.put('students', { id: 'lp1', values: { lastName: 'Летов', firstName: 'Пётр' }, origin: 'branchList', status: 'invited', previousInvites: [], history: [] });
+    await q.Schools.complete(A);
+    const B = (await q.Schools.create({ language: 'ru' })).id;
+    const put = (r) => store.set(r.id, { module: 'pioneer-school', ref: {}, data: {}, body: '', ...r });
+    put({ id: 'd1', data: { _school: A } });
+    put({ id: 'd2', ref: { entity: 'student', id: 'lp1' } });
+    put({ id: 'd3', data: { _school: B } });
+    put({ id: 'd4', module: 'circuit-planner', data: { _school: A } });
+    await q.Schools.archive(A);
+    await q.Schools.trash(A);
+    ok('счёт писем школы для окна', (await q.Schools.countLetters(A, await q.Schools.pioneerIndex(A))) === 2);
+    broken = true;
+    let e9 = null;
+    try { await q.Schools.purge(A); } catch (e) { e9 = e.message; }
+    ok('сбой удаления писем → школа остаётся в корзине', e9 === 'docs-down' && q.Schools.trashed().some((s) => s.id === A));
+    const others9 = q.Schools.trashed().filter((s) => s.id !== A).length;
+    const n9 = await q.Schools.purgeExpired(new Date(Date.now() + 31 * 86400000));
+    ok('корзина по сроку при сбое писем школу не трогает, остальные удаляет', n9 === others9 && q.Schools.trashed().some((s) => s.id === A), n9 + '/' + others9);
+    broken = false;
+    put({ id: 'd1', data: { _school: A } });
+    const res9 = await q.Schools.purge(A);
+    ok('удалить навсегда: письма школы удалены, число возвращено', res9.letters === 2 && !store.has('d1') && !store.has('d2'), JSON.stringify(res9));
+    ok('чужие письма целы', store.has('d3') && store.has('d4'));
+    ok('школы нет в реестре', !q.DB.schools().some((s) => s.id === A));
+    await q.Schools.complete(B);
+    await q.Schools.archive(B);
+    await q.Schools.trash(B);
+    ok('корзина по сроку удаляет и письма', (await q.Schools.purgeExpired(new Date(Date.now() + 31 * 86400000))) === 1 && !store.has('d3') && store.has('d4'));
   }
 
   console.log(fails ? `\nИтого провалено: ${fails}` : '\nИтого: все сценарии пройдены');
