@@ -693,7 +693,16 @@
     var newLetterBtn = $('#newLetterBtn');
     if (newLetterBtn) {
       newLetterBtn.addEventListener('click', function () {
-        if (!window.confirm(t('ap.confirm.new_letter'))) return;
+        /* Текущее письмо стирается — необратимо, поэтому общий диалог (аудит 09
+           U5, срез 4). Нет CWDialog — ответ «нет», письмо не трогается. */
+        var ask = self.CWDialog
+          ? self.CWDialog.confirm(t('ap.confirm.new_letter'), { danger: true })
+          : Promise.resolve(false);
+        ask.then(function (yes) { if (yes) clearLetter(); });
+      });
+    }
+
+    function clearLetter() {
         state.date = window.CWDates.today();
         state.congregation = '';
         state.coordinator = '';
@@ -710,7 +719,6 @@
         renderList('removed');
         renderLetter();
         save();
-      });
     }
 
     document.querySelectorAll('[data-add]').forEach(function (btn) {

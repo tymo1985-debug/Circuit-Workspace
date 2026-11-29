@@ -282,7 +282,16 @@
     if (!id) return;
     var rec = (state.rows || []).filter(function (r) { return r.id === id; })[0];
     var title = rec ? rec.title : id;
-    if (!window.confirm(t('arc.confirm_delete', { title: title }))) return;
+    /* Конверт уходит с содержимым — поэтому вопрос остаётся (аудит 09 U5,
+       вариант А), теперь общим диалогом. «Отменить» после удаления — как было.
+       Нет CWDialog — ответ «нет», конверт не трогается. */
+    var ask = self.CWDialog
+      ? self.CWDialog.confirm(t('arc.confirm_delete', { title: title }), { danger: true })
+      : Promise.resolve(false);
+    ask.then(function (yes) { if (yes && state.openId === id) removeRecord(id); });
+  }
+
+  function removeRecord(id) {
     /* Полная запись берётся ДО удаления: из неё «Отменить» возвращает
        конверт как был (аудит 08, п.10). Не прочиталась — удаление не идёт. */
     var full = null;

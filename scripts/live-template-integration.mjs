@@ -4,6 +4,7 @@ import { chromium } from 'playwright-core';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { onCwDialog } from './lib/cw-dialog.mjs';
 
 const ROOT = process.cwd();
 const PORT = 8141;
@@ -31,8 +32,14 @@ async function cleanPage(viewport){
 
 try {
   const {ctx,page,errors}=await cleanPage({width:1440,height:1000});
+  /* Документы спрашивают общим диалогом (аудит 09 U5, срез 4): там — «ОК» и тип
+     задания в prompt; вопросы других модулей остаются без ответа, как раньше. */
+  await onCwDialog(page,async({type})=>{
+    if(!page.url().includes('/documents/'))return new Promise(()=>{});
+    if(type==='prompt')await page.fill('dialog.cw-dialog[open] input','Live Template Type');
+    return true;
+  });
   await page.goto(BASE+'/documents/',{waitUntil:'networkidle'});
-  page.once('dialog',d=>d.accept('Live Template Type'));
   await page.click('#newTypeTplBtn');
   await page.waitForSelector('#screenEditor:not([hidden])');
   await page.fill('#edArea','LIVE_BODY {{assignment.title}}');
@@ -71,7 +78,6 @@ try {
 
   await page.goto(BASE+'/documents/#template/'+encodeURIComponent(templateId),{waitUntil:'networkidle'});
   await page.waitForSelector('#deleteTemplateBtn:not([hidden])');
-  page.once('dialog',d=>d.accept());
   await page.click('#deleteTemplateBtn');
   await page.waitForSelector('#screenLibrary:not([hidden])');
   assert.equal(await page.evaluate(id=>CWTemplates.get(id),templateId),null);

@@ -24,6 +24,17 @@
   var $ = function (sel) { return document.querySelector(sel); };
   var t = function (key, vars) { return self.CWI18n ? self.CWI18n.t(key, vars) : key; };
 
+  /* Общий диалог вместо alert/confirm/prompt браузера (аудит 09 U5, срез 4;
+     shared/dialog.js). Нет CWDialog — сообщение пропускается, на вопрос ответ
+     «нет»: без согласия ничего не выполняется. undo — обратимое удаление:
+     сразу и «Отменить» 10 с. */
+  var dialog = {
+    alert: function (m) { return self.CWDialog ? self.CWDialog.alert(m) : Promise.resolve(); },
+    confirm: function (m, o) { return self.CWDialog ? self.CWDialog.confirm(m, o) : Promise.resolve(false); },
+    prompt: function (m, o) { return self.CWDialog ? self.CWDialog.prompt(m, o) : Promise.resolve(null); },
+    undo: function (m, run) { if (self.CWDialog) self.CWDialog.toast(m, { onAction: run }); },
+  };
+
   /* Человеческие названия системных шаблонов. Записи в builtin.js несут
      техническое `title` для журналов; в интерфейсе показываем переводимое имя.
      У пользовательских шаблонов (например, письмо под конкретный тип задания)
@@ -373,11 +384,22 @@
     });
   }
 
+  /** Несохранённая правка теряется безвозвратно — уйти только после согласия.
+      Согласие снимает dirty: иначе beforeunload потом предупреждал бы зря. */
+  function guardLeave(go) {
+    if (!state.dirty) { go(); return; }
+    dialog.confirm(t('doc.confirm_leave'), { danger: true }).then(function (yes) {
+      if (!yes) return;
+      state.dirty = false;
+      go();
+    });
+  }
+
   function showScreen(name) {
     /* Редактор — не раздел, а состояние библиотеки: уходя в архив, из него
        выходим, иначе несохранённая правка осталась бы висеть невидимой. */
     if (name !== 'library' && state.id) {
-      if (state.dirty && !window.confirm(t('doc.confirm_leave'))) return;
+      if (state.dirty) { guardLeave(function () { showScreen(name); }); return; }
       showLibrary();
     }
     state.screen = name;
@@ -1252,17 +1274,24 @@
       var availableLangs = Object.keys(base && base.translations || {});
       var suggested = availableLangs[0];
       if (!suggested) return; /* у builtin вообще нет ни одного языка — восстанавливать нечего */
-      var proceed = window.confirm(t('doc.restore_lang_missing', {
+      dialog.confirm(t('doc.restore_lang_missing', {
         lang: state.lang.toUpperCase(),
         fallback: suggested.toUpperCase(),
-      }));
-      if (!proceed) return;
-      state.lang = suggested;
-      renderLangs();
-      loadColumn();
+      })).then(function (proceed) {
+        if (!proceed || state.id !== tpl.id) return;
+        state.lang = suggested;
+        renderLangs();
+        loadColumn();
+      });
       return;
     }
-    if (!window.confirm(t('doc.confirm_restore'))) return;
+    /* Своя версия перезаписывается системной — необратимо, поэтому вопрос. */
+    dialog.confirm(t('doc.confirm_restore'), { danger: true }).then(function (yes) {
+      if (yes && state.id === tpl.id) restoreEntry(tpl, base, baseEntry);
+    });
+  }
+
+  function restoreEntry(tpl, base, baseEntry) {
     var patch = {
       body: baseEntry.body || '',
       subject: baseEntry.subject !== undefined ? baseEntry.subject : null,
@@ -1293,7 +1322,13 @@
   function deleteTemplate() {
     var tpl = currentTpl();
     if (!tpl || !tpl.custom || builtinTpl(tpl.id)) return;
-    if (!window.confirm(t('doc.confirm_delete_template'))) return;
+    /* Запись уходит целиком, со всеми языками и страницами — необратимо. */
+    dialog.confirm(t('doc.confirm_delete_template'), { danger: true }).then(function (yes) {
+      if (yes && state.id === tpl.id) removeTemplate(tpl);
+    });
+  }
+
+  function removeTemplate(tpl) {
     self.CWTemplates.reset(tpl.id).then(function () {
       state.dirty = false;
       showLibrary();
@@ -1361,8 +1396,7 @@
     });
 
     $('#backBtn').addEventListener('click', function () {
-      if (state.dirty && !window.confirm(t('doc.confirm_leave'))) return;
-      showLibrary();
+      guardLeave(showLibrary);
     });
 
     $('#edLangMenuBtn').addEventListener('click', function (e) {
@@ -1373,11 +1407,13 @@
       var btn = e.target.closest('[data-lang]');
       if (!btn) return;
       closeLangMenu(false);
-      if (state.dirty && !window.confirm(t('doc.confirm_leave'))) return;
-      state.lang = btn.dataset.lang;
-      state.dirty = false;
-      renderLangs();
-      loadColumn();
+      var lang = btn.dataset.lang;
+      guardLeave(function () {
+        state.lang = lang;
+        state.dirty = false;
+        renderLangs();
+        loadColumn();
+      });
     });
     document.addEventListener('click', function (e) {
       if (!isLangMenuOpen()) return;
@@ -1514,10 +1550,26 @@
     $('#pagesList').addEventListener('click', function (e) {
       var btn = e.target.closest('[data-remove-page]');
       if (!btn) return;
-      if (!window.confirm(t('doc.confirm_delete_page'))) return;
-      pagesDraft = collectPages().filter(function (p) { return p.id !== btn.dataset.removePage; });
+      /* Страница уходит только из черновика (до «Сохранить») — обратимо:
+         сразу и «Отменить», возврат на прежнее место с набранным текстом. */
+      var tplId = state.id;
+      var pages = collectPages();
+      var at = pages.findIndex(function (p) { return p.id === btn.dataset.removePage; });
+      if (at < 0) return;
+      var removed = pages[at];
+      pagesDraft = pages.filter(function (p) { return p !== removed; });
       renderPagesFromDraft();
       markDirty();
+      dialog.undo(t('doc.undo.page_deleted'), function () {
+        /* Редактор закрыт или страница уже на месте — возвращать некуда. */
+        if (state.id !== tplId) return;
+        var now = collectPages();
+        if (now.some(function (p) { return p.id === removed.id; })) return;
+        now.splice(Math.min(at, now.length), 0, removed);
+        pagesDraft = now;
+        renderPagesFromDraft();
+        markDirty();
+      });
     });
 
     $('#addPageBtn').addEventListener('click', function () {
@@ -1583,13 +1635,17 @@
    * текст с парой правок, и пустое поле здесь было бы вредной строгостью.
    */
   function createTypeTemplate() {
-    var type = (window.prompt(t('doc.new_type_prompt')) || '').trim();
-    if (!type) return;
+    dialog.prompt(t('doc.new_type_prompt')).then(function (answer) {
+      var type = (answer || '').trim();
+      if (type) createTypeTemplateFor(type);
+    });
+  }
+
+  function createTypeTemplateFor(type) {
     var context = 'congress.assignment.invitation:' + type;
     var existing = self.CWTemplates.byContext(context);
     if (existing) {
-      window.alert(t('doc.new_type_exists'));
-      openEditor(existing.id);
+      dialog.alert(t('doc.new_type_exists')).then(function () { openEditor(existing.id); });
       return;
     }
     var base = self.CWTemplates.text('congress.assignment.invitation', state.lang || 'uk');

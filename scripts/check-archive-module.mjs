@@ -137,6 +137,9 @@ async function openPage(factory, opts = {}) {
   SCRIPTS.filter((s) => !(opts.noDb && /\/db\.js$/.test(s))).forEach((s) => {
     vm.runInContext(read(join('archive', s)), ctx, { filename: s });
   });
+  /* Вопрос теперь задаёт общий диалог (аудит 09 U5, срез 4); в jsdom ответ —
+     тот же w.confirm, что и раньше. Сам диалог — в live-docs-dialogs.mjs. */
+  if (w.CWDialog) w.CWDialog.confirm = (m) => Promise.resolve(!!w.confirm(m));
   await settle(120);
   return { w, doc: w.document, ctx };
 }

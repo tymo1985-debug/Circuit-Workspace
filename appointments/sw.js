@@ -52,6 +52,7 @@ const ASSETS = [
   '../shared/doclang.js',
   '../shared/print.js',
   '../shared/i18n/common.js',
+  '../shared/dialog.js',
   '../shared/fonts/noto-sans-latin-400-normal.woff2',
   '../shared/fonts/noto-sans-latin-ext-400-normal.woff2',
   '../shared/fonts/noto-sans-cyrillic-400-normal.woff2',

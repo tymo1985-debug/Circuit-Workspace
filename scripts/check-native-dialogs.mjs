@@ -26,9 +26,9 @@ const CEILING = {
   'pioneer-school': 62,
   'congress-project': 0,
   'circuit-planner': 0,
-  documents: 9,
-  appointments: 1,
-  archive: 1,
+  documents: 0,
+  appointments: 0,
+  archive: 0,
 };
 
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/.*$/gm, '$1');
