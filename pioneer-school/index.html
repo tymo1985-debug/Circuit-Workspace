@@ -650,6 +650,20 @@
 <script src="js/export/excelExport.js"></script>
 <!-- update.js — ДО js/app.js: он зовёт CWUpdate.init() при старте. -->
 <script src="../shared/update.js"></script>
+<!-- Разрезка app.js (аудит 09 Ф5 п.3): экраны — js/app/*.js, классические сценарии
+     с общей глобальной областью; js/app.js — маршруты, общие помощники и запуск, последним. -->
+<script src="js/app/documents.js"></script>
+<script src="js/app/dashboard.js"></script>
+<script src="js/app/registration.js"></script>
+<script src="js/app/students.js"></script>
+<script src="js/app/import-export.js"></script>
+<script src="js/app/dispatch.js"></script>
+<script src="js/app/textbooks.js"></script>
+<script src="js/app/tasks.js"></script>
+<script src="js/app/schedule.js"></script>
+<script src="js/app/afterschool.js"></script>
+<script src="js/app/schools.js"></script>
+<script src="js/app/pioneer-card.js"></script>
 <script src="js/app.js"></script>
 <script src="../shared/backup.js"></script>
 <script src="../shared/nav.js" defer></script>

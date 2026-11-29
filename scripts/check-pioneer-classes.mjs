@@ -14,7 +14,7 @@
  *  5. Старый класс без teacherA/teacherB читается; непустой класс не удаляется.
  */
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -126,7 +126,7 @@ const ok = (name, cond, extra) => { console.log((cond ? '  ✓ ' : '  ✗ ') + n
   const stages = ctx.PSOverview.stages({ students: st, classes: cls, orderQty: 9, anketa: {}, assignment: {}, groups: [] });
   ok('этап «классы» берёт заказ из orderQty', stages.stages[5].data.order === 9);
   ok('кнопка этапа «классы» ведёт в «Классы и учебники»', ctx.PSOverview.STAGE_ROUTE.classes === 'textbooks');
-  const app = readFileSync(join(PS, 'js/app.js'), 'utf8');
+  const app = [readFileSync(join(PS, 'js/app.js'), 'utf8'), ...readdirSync(join(PS, 'js/app')).map((n) => readFileSync(join(PS, 'js/app', n), 'utf8'))].join('\n') /* разрезка 1.35.1: app.js + js/app/*.js */;
   ok('прежнее «Равномерно распределить» удалено', !app.includes('auto-distribute-btn') && !readFileSync(join(PS, 'js/modules/students.js'), 'utf8').includes('autoDistribute('));
   const sw = readFileSync(join(PS, 'sw.js'), 'utf8');
   const html = readFileSync(join(PS, 'index.html'), 'utf8');

@@ -14,7 +14,7 @@
  *  4. Экран не пишет в базу мимо Students: автораспределение — через setClass.
  */
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -150,7 +150,7 @@ const ok = (name, cond, extra) => { console.log((cond ? '  ✓ ' : '  ✗ ') + n
   ok('варианты языков из данных', PSOverview.options(s2).language.join() === 'de,ru');
 
   console.log('4. Запись — только через Students');
-  const app = readFileSync(join(PS, 'js/app.js'), 'utf8');
+  const app = [readFileSync(join(PS, 'js/app.js'), 'utf8'), ...readdirSync(join(PS, 'js/app')).map((n) => readFileSync(join(PS, 'js/app', n), 'utf8'))].join('\n') /* разрезка 1.35.1: app.js + js/app/*.js */;
   ok("app.js не пишет пионеров через DB.put('students')", !/DB\.put\(\s*'students'/.test(app));
   const sw = readFileSync(join(PS, 'sw.js'), 'utf8');
   const html = readFileSync(join(PS, 'index.html'), 'utf8');
