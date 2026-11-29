@@ -565,27 +565,56 @@ Object.keys(self.CW_MODULES || {}).forEach(function (key) {
     var k = SHARE ? 'backup.offsite_' : 'backup.age_';
     var level, text;
 
+    var age = null;
     if (!at) {
       level = 'alert';
       text = CWI18n.t(k + 'never');
     } else {
-      var age = Math.floor((Date.now() - new Date(at).getTime()) / 86400000);
+      age = Math.floor((Date.now() - new Date(at).getTime()) / 86400000);
       if (!(age >= 0)) age = 0;
-      level = age > 30 ? 'alert' : (age > 10 ? 'warn' : 'ok');
+      level = age > 30 ? 'alert' : (age > 7 ? 'warn' : 'ok');
       if (age === 0) text = CWI18n.t(k + 'today');
       else if (level === 'alert') text = CWI18n.t(k + 'stale', { age: days(age) });
       else text = CWI18n.t(k + 'last', { age: days(age) });
     }
 
     ageSlot.textContent = text;
-    var nudge = document.getElementById('backupNudge');
-    if (nudge) {
-      nudge.hidden = level === 'ok';
-      nudge.classList.toggle('is-warn', level === 'warn');
-      document.getElementById('backupNudgeText').textContent = text;
-    }
     LEVELS.forEach(function (cls) { card.classList.remove(cls); });
     card.classList.add('cw-syscard--' + level);
+    headerState = { level: level, age: age, text: text };
+    renderHeaderStatus();
+  }
+
+  // Статус в шапке хаба (аудит 09, U10): «Копия N дн. · защита вкл.».
+  // Уровень и возраст — из renderState, ничего не пересчитывается заново:
+  // шапка и карточка не могут разойтись. Защита — из
+  // renderPersist; пока браузер не ответил (или API нет), части нет.
+  var statusEl = document.getElementById('hubBackupStatus');
+  var statusText = document.getElementById('hubBackupStatusText');
+  var statusShort = document.getElementById('hubBackupStatusShort');
+  var headerState = null;
+  function renderHeaderStatus() {
+    if (!statusEl || !statusText || !headerState) return;
+    var st = headerState;
+    var parts = [st.age === null ? CWI18n.t('backup.status_none')
+      : st.age === 0 ? CWI18n.t('backup.status_today')
+      : CWI18n.t('backup.status_days', { n: st.age })];
+    var title = [st.text];
+    if (typeof persistState === 'boolean') {
+      parts.push(CWI18n.t(persistState ? 'backup.status_persist_on' : 'backup.status_persist_off'));
+      title.push(CWI18n.t(persistState ? 'backup.persist_on' : 'backup.persist_off'));
+    }
+    statusText.textContent = parts.join(' · ');
+    // Телефон: в одну строку с логотипом и «Настройками» помещается только
+    // возраст («12 дн.»); полный текст — в aria-label и title.
+    if (statusShort) statusShort.textContent = st.age === null ? CWI18n.t('backup.status_none_short')
+      : st.age === 0 ? CWI18n.t('backup.status_today_short')
+      : CWI18n.t('backup.status_days_short', { n: st.age });
+    statusEl.setAttribute('aria-label', parts.join(' · '));
+    statusEl.title = title.join(' · ');
+    ['is-ok', 'is-warn', 'is-alert'].forEach(function (cls) { statusEl.classList.remove(cls); });
+    statusEl.classList.add('is-' + st.level);
+    statusEl.hidden = false;
   }
 
   function renderRows() {
@@ -840,6 +869,7 @@ Object.keys(self.CW_MODULES || {}).forEach(function (key) {
     if (!persistSlot || persistState === null) return;
     persistSlot.textContent = CWI18n.t(persistState ? 'backup.persist_on' : 'backup.persist_off');
     persistSlot.hidden = false;
+    renderHeaderStatus();
   }
   (function () {
     var st = navigator.storage;

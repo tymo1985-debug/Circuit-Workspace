@@ -74,6 +74,16 @@
            тема — там же, в «Внешнем виде»; версия хаба и проверка обновлений —
            в карточке «Версия и обновления» (раздел «Данные и диагностика»). -->
       <div class="cw-hub-header__tools">
+        <!-- Статус копии (аудит 09, U10): возраст полной копии и защита
+             хранилища. Пороги — те же, что у карточки «Резервное копирование»
+             (hub.js, renderState); напоминание на главной убрано —
+             статус в шапке его заменил: ≤7 дн. зелёный, 8–30 жёлтый,
+             >30 или копии нет — красный. Ведёт к карточке, сохранение — там. -->
+        <a class="cw-backup-status" id="hubBackupStatus" href="#backupCard" hidden>
+          <span class="cw-backup-status__dot" aria-hidden="true"></span>
+          <span class="cw-backup-status__long" id="hubBackupStatusText"></span>
+          <span class="cw-backup-status__short" id="hubBackupStatusShort"></span>
+        </a>
         <a class="cw-update-btn" id="hubSettingsBtn" href="#settings" data-i18n-title="hub.settings" data-i18n-aria-label="hub.settings">
           <svg class="cw-update-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
         </a>
@@ -109,16 +119,6 @@
         <span id="orderToggleLabel" data-i18n="hub.order_edit">Настроить порядок</span>
       </button>
     </div>
-
-    <!-- Напоминание о копии на главном экране (аудит 08, п.4). Видно, когда
-         полной копии нет или она старше 10 дней — те же пороги и тот же текст,
-         что у строки состояния в карточке «Резервное копирование»; ссылка
-         ведёт к ней, сохранение остаётся там (одна точка входа, без дублей). -->
-    <a class="cw-backup-nudge" id="backupNudge" href="#backupCard" hidden>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
-      <span class="cw-backup-nudge__text" id="backupNudgeText"></span>
-      <span class="cw-backup-nudge__go"><span data-i18n="backup.title">Резервное копирование</span> →</span>
-    </a>
 
     <!-- «Сегодня» (Ф5): идущее или ближайшее посещение (Клиндарий) и ближайший
          конгресс. Данные — только сводки, которые модули публикуют сами
