@@ -252,7 +252,41 @@
       if (box && box.hasAttribute('data-ov-plain')) { box.replaceChildren(); box.removeAttribute('data-ov-plain'); }
     });
   }
-  function commit(view, failed, data, roster) {
+  /* Честное пустое состояние (аудит 09, U1): в Журнале нет ни одного района —
+     ни рабочего, ни архивного. Нулевые плашки и три пустые секции «района,
+     которого нет» заменяет приглашение создать первый район: тот же блок и
+     то же действие, что в «Районах» (districts.js, renderCircuitsList). */
+  function showEmpty(on) {
+    var box = $('#overviewEmpty');
+    if (!box) return;
+    box.replaceChildren();
+    if (on) {
+      var wrap = el('div', 'md-emptystate');
+      var icon = el('div', 'md-emptystate__icon');
+      icon.setAttribute('aria-hidden', 'true');
+      icon.innerHTML = svg(ICON.circuit, 'width="32" height="32"');
+      wrap.appendChild(icon);
+      wrap.appendChild(el('p', 'md-emptystate__title', t('j.empty.circuits_title')));
+      wrap.appendChild(el('p', 'md-emptystate__text', t('j.empty.circuits_text')));
+      var btn = el('button', 'md-btn md-btn-filled', t('j.fab.new_circuit'));
+      btn.type = 'button';
+      btn.addEventListener('click', function () { runAction('new-circuit'); });
+      wrap.appendChild(btn);
+      box.appendChild(wrap);
+    }
+    box.hidden = !on;
+    $('#overviewStats').hidden = on;
+    SECTIONS.forEach(function (s) { $('#' + s[1] + 'Sec').hidden = on; });
+    if (on) $('#overviewNextVisit').hidden = true;
+  }
+  async function noCircuitsAtAll(data) {
+    if (!data || data.circuits.length) return false;
+    var root = await CWJournal.nodes.byParent(CWJournal.ROOT_PARENT);
+    return !root.some(function (n) { return n.kind === 'circuit'; });
+  }
+
+  function commit(view, failed, data, roster, empty) {
+    showEmpty(!!empty);
     $('#overviewStats').replaceChildren(buildStats(data, failed, roster));
     syncMaskButtons();
     SECTIONS.forEach(function (s) {
@@ -281,12 +315,13 @@
       console.error('Журнал: данные Обзора не прочитаны', e);
     }
     if (!isCurrent(gen)) return;
-    var view = null;
+    var view = null, empty = false;
     if (!failed) {
       try { view = await buildSections(data); } catch (e) {
         failed = true;
         console.error('Журнал: Обзор не собран', e);
       }
+      if (!failed) { try { empty = await noCircuitsAtAll(data); } catch (e) { empty = false; } }
     }
     if (!isCurrent(gen)) return;
     // Собрано с раскрытым текстом, а сессия уже заблокирована — не вставлять:
@@ -294,7 +329,7 @@
     if (view && Object.keys(view.plain).some(function (k) { return view.plain[k]; }) && !unlocked()) return;
     await renderNextVisitBanner(failed ? null : data, todayIso(), gen);
     if (!isCurrent(gen)) return;
-    commit(view, failed, data, roster);
+    commit(view, failed, data, roster, empty);
   }
 
   /* ═══ Обзор узла (0.27.0): вкладка «Обзор» собрания и группы ════════════

@@ -32,7 +32,7 @@ const ok = (label, cond, extra) => {
 /* Защищённого текста здесь не бывает. Причина — коротко. */
 const NOT_PLAIN = {
   moduleVersion: 'версия', topbarContext: 'имя узла и сезон', moreMenuPanel: 'действия меню',
-  overviewStats: 'счётчики', overviewNextVisit: 'посещение: узел и даты', overviewVisits: 'посещения: узел и даты',
+  overviewStats: 'счётчики', overviewEmpty: 'приглашение создать район', overviewNextVisit: 'посещение: узел и даты', overviewVisits: 'посещения: узел и даты',
   circuitsListBody: 'узлы', districtTitle: 'имя района', districtCounts: 'счётчики', districtEntryChips: 'фильтр',
   congregationsTree: 'узлы', congTitle: 'имя собрания', congMeta: 'вид узла',
   congIdentityLine1: 'справочник', congIdentitySchedule: 'расписание встреч', congIdentityContact: 'справочник',

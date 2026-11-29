@@ -67,6 +67,14 @@ await settle(800);
 /* Список конгрессов и кнопки создания — в выпадашке панели выбора (U2). */
 const openPicker = async () => { if (await page.locator('#mCongressMenu').isHidden()) await page.click('#mCongressBtn'); };
 
+console.log('\n0. Честное пустое состояние (U1)');
+ok('выбор конгресса — «Конгрессов пока нет», не прочерк', (await page.locator('#mCongressName').textContent()) === 'Конгрессов пока нет');
+ok('без конгресса метки «Язык писем» скрыты', await page.locator('[data-screen-panel="program"] .doclang-chip').isHidden());
+await page.click('#congScreens [data-screen="letters"]');
+await settle(200);
+ok('«Письма» без конгресса — объяснение и «Создать», печать скрыта', await page.locator('#lettersEmptyNoCongress').isVisible() && await page.locator('#lettersEmptyNewBtn').isVisible() && await page.locator('.letters-toolbar').isHidden());
+await page.click('#congScreens [data-screen="program"]');
+
 console.log('\n1. Конгресс из шаблона');
 await openPicker();
 await page.click('#newCongressBtn');

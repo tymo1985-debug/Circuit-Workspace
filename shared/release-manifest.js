@@ -1,11 +1,11 @@
 self.CW_RELEASE = {
-  version: '0.47.37',
+  version: '0.47.38',
   changes: [
-    { module: 'pioneer-school', version: '1.34.4', note: 'На телефоне в шапке только выбор школы — он занимает всю ширину, полное название школы видно' },
-    { module: 'congress-project', version: '4.56.2', technical: true },
-    { module: 'appointments', version: '5.7.5', technical: true },
-    { module: 'documents', version: '1.16.5', technical: true },
-    { module: 'journal', version: '0.31.8', technical: true },
-    { module: 'archive', version: '0.5.5', technical: true },
+    { module: 'congress-project', version: '4.56.3', note: 'Без конгресса — «Конгрессов пока нет» вместо прочерка; «Письма» объясняют, почему писем нет, кнопки печати скрыты, пока печатать нечего' },
+    { module: 'journal', version: '0.31.9', note: 'Пустой Журнал: на «Обзоре» приглашение создать первый район вместо нулей и пустых разделов' },
+    { module: 'pioneer-school', version: '1.34.5', technical: true },
+    { module: 'appointments', version: '5.7.6', technical: true },
+    { module: 'documents', version: '1.16.6', technical: true },
+    { module: 'archive', version: '0.5.6', technical: true },
   ],
 };

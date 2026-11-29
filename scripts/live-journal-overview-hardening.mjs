@@ -154,7 +154,7 @@ async function geometry(p) {
     const top = document.querySelector('.md-topbar-v2').getBoundingClientRect();
     const chev = [...document.querySelectorAll('#route-overview .j-row')].every((r) => { const e = r.querySelector('.j-row__end'), b = r.querySelector('.j-row__body'); return !e || !b || (b.getBoundingClientRect().right <= e.getBoundingClientRect().left + 1 && e.getBoundingClientRect().right <= vw); });
     const heads = [...document.querySelectorAll('#route-overview .j-sec__head')].every((h) => h.getBoundingClientRect().right <= vw && h.scrollWidth <= h.clientWidth + 1);
-    const statsFit = [...document.querySelectorAll('.j-ovstat')].every((s) => s.getBoundingClientRect().right <= vw && s.getBoundingClientRect().width >= 40);
+    const statsFit = [...document.querySelectorAll('.j-ovstat')].filter((s) => s.getClientRects().length).every((s) => s.getBoundingClientRect().right <= vw && s.getBoundingClientRect().width >= 40);
     const clickable = (e) => { const r = e.getBoundingClientRect(); const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return !!hit && (hit === e || e.contains(hit)); };
     const navItems = [...document.querySelectorAll('.md-bottomnav__item')];
     const navOk = nav.height === 0 ? null : navItems.length === 5 && navItems.every((e) => { const r = e.getBoundingClientRect(); return r.left >= -0.5 && r.right <= vw + 0.5 && r.width >= 40 && clickable(e); });
@@ -226,7 +226,7 @@ for (const lang of ['ru', 'uk', 'en', 'pl', 'de']) {
   for (const state of ['full', 'empty']) {
     const { ctx, page } = await open(lang + '-' + state, { w: 320, h: 800, lang, mobile: true });
     if (state === 'full') await seedFull(page);
-    else { await plannerWrite(page, JSON.stringify({ settings: {}, serviceYears: {}, events: [], entries: [] })); await page.reload(); await page.waitForSelector('#overviewTasks .j-sec__hint'); await settle(page); }
+    else { await plannerWrite(page, JSON.stringify({ settings: {}, serviceYears: {}, events: [], entries: [] })); await page.reload(); await page.waitForSelector('#overviewEmpty .md-emptystate'); await settle(page); }
     const r = await page.evaluate((keys) => ({
       lang: CWI18n.getLang ? CWI18n.getLang() : document.documentElement.lang,
       missing: keys.filter((k) => CWJournalApp.t(k) === k || !CWJournalApp.t(k)),
@@ -247,12 +247,18 @@ console.log('\n3. Пусто / наполнено');
 {
   const { ctx, page } = await open('empty');
   await plannerWrite(page, JSON.stringify({ settings: {}, serviceYears: {}, events: [], entries: [] }));
-  await page.reload(); await page.waitForSelector('#overviewVisits .j-sec__hint'); await settle(page);
-  ok('пусто: сводка — честные нули', (await stats(page)).join() === '0,0,0,0', (await stats(page)).join());
-  const counts = await page.$$eval('#route-overview .j-sec__count', (xs) => xs.map((x) => x.textContent));
-  ok('пусто: счётчики секций 0', counts.join() === '0,0,0', counts.join());
-  const hints = await page.$$eval('#route-overview .j-sec__hint', (xs) => xs.length);
-  ok('пусто: три сообщения «пусто», строк нет', hints === 3 && (await page.$$('#route-overview .j-row')).length === 0);
+  await page.reload(); await page.waitForSelector('#overviewEmpty .md-emptystate'); await settle(page);
+  /* Аудит 09, U1: районов нет — вместо нулевых плашек и трёх пустых секций
+     приглашение создать первый район (до 0.47.38 здесь проверялись «честные
+     нули»). */
+  ok('пусто: приглашение «Новый район», плашки и секции скрыты', await page.isVisible('#overviewEmpty .md-emptystate button') && await page.isHidden('#overviewStats')
+    && (await page.$$eval('#route-overview .j-sec', (xs) => xs.every((x) => x.hidden))) && (await page.$$('#route-overview .j-row')).length === 0);
+  await page.click('#overviewEmpty .md-emptystate button'); await settle(page, 300);
+  ok('пусто: кнопка открывает создание района', await page.evaluate(() => [...document.querySelectorAll('dialog')].some((d) => d.open)));
+  await page.evaluate(async () => { await CWJournal.nodes.add({ kind: 'circuit', parentId: CWJournal.ROOT_PARENT, label: 'Первый' }); });
+  await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));
+  await page.waitForSelector('#overviewStats .j-ovstat'); await settle(page);
+  ok('первый район — обычный Обзор, нули честные', await page.isHidden('#overviewEmpty') && (await stats(page)).join() === '1,0,0,0', (await stats(page)).join());
   ok('пусто: ни одной фикстуры', !/EU-K-03|Северное|Западное|Уточнить/.test(await page.content()));
   await ctx.close();
 }
@@ -435,6 +441,7 @@ const contrast = (p) => p.evaluate(() => {
   const pick = (sel) => [...document.querySelectorAll(sel)].map(ratio);
   return { stat: Math.min(...pick('.j-ovstat__value'), 99), label: Math.min(...pick('.j-ovstat__label'), 99), count: Math.min(...pick('#route-overview .j-sec__count'), 99),
     title: Math.min(...pick('#route-overview .j-row__title'), 99), meta: Math.min(...pick('#route-overview .j-row__meta'), 99), hint: Math.min(...pick('#route-overview .j-sec__hint'), 99),
+    empty: Math.min(...pick('#overviewEmpty .md-emptystate__title, #overviewEmpty .md-emptystate__text'), 99),
     theme: document.documentElement.getAttribute('data-theme') };
 });
 for (const theme of ['light', 'dark']) {
@@ -452,9 +459,9 @@ for (const theme of ['light', 'dark']) {
 {
   const { ctx, page } = await open('dark-empty', { w: 320, h: 800, theme: 'dark', mobile: true });
   await plannerWrite(page, JSON.stringify({ settings: {}, serviceYears: {}, events: [], entries: [] }));
-  await page.reload(); await page.waitForSelector('#overviewTasks .j-sec__hint'); await settle(page);
+  await page.reload(); await page.waitForSelector('#overviewEmpty .md-emptystate'); await settle(page);
   const c = await contrast(page);
-  ok('dark 320: сообщения «пусто» читаемы (≥ 4.5)', c.hint >= 4.5, JSON.stringify(c));
+  ok('dark 320: пустое состояние читаемо (≥ 4.5)', c.empty >= 4.5 && c.empty < 99, JSON.stringify(c));
   await page.screenshot({ path: '/tmp/o3-dark-empty-320.png', fullPage: true });
   await ctx.close();
 }

@@ -1949,6 +1949,7 @@ dialog {
   overflow: hidden;
   text-overflow: ellipsis
 }
+.mobile-bar__name.is-empty { color: var(--md-on-surface-variant) }
 .mobile-bar__name:empty::before {
   content: "—";
   color: var(--md-on-surface-variant)
@@ -2292,7 +2293,7 @@ dialog {
 /* Пустое состояние: конгрессов нет — вместо программы приглашение создать первый.
    Кнопки программы без конгресса бессмысленны и скрываются (аудит 08, п.1). */
 .empty-state { display: grid; justify-items: center; gap: 8px; padding: 32px 16px; text-align: center }
-.empty-state[hidden] { display: none }
+.empty-state[hidden], .empty-state [hidden], .letters-toolbar[hidden] { display: none }
 .empty-state h3 { margin: 0 }
 .empty-state .hint { margin: 0; max-width: 42ch }
 body.cong-empty #congressMeta,
@@ -2301,7 +2302,8 @@ body.cong-empty .table-hint-row,
 body.cong-empty .table-wrap,
 body.cong-empty #congressSettingsBtn,
 body.cong-empty #mMoreBtn,
-body.cong-empty .mobile-fab { display: none !important }
+body.cong-empty .mobile-fab,
+body.cong-empty .doclang-chip { display: none !important }
 
 /* Холст и body одного цвета — --md-surface из общего слоя (визуальный
    аудит 24.10.2026, Ф1), поэтому отдельное правило для html не нужно

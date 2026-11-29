@@ -41,6 +41,7 @@
 //   compact  ≤680px  плюс лист действий программы и плавающая кнопка
 
 import { $ } from "./dom.js";
+import { t } from "./i18n.js";
 
 const COMPACT = "(max-width:680px)";
 
@@ -66,7 +67,9 @@ function syncLabels() {
   const name = active ? (active.querySelector("b")?.textContent || "") : "";
   const meta = active ? (active.querySelector("small")?.textContent || "") : "";
   const set = (sel, text) => { const el = $(sel); if (el) el.textContent = text; };
-  set("#mCongressName", name);
+  /* Конгрессов нет — честная подпись вместо прочерка (аудит 09, U1). */
+  set("#mCongressName", active ? name : t("cong.empty.none"));
+  $("#mCongressName")?.classList.toggle("is-empty", !active);
   set("#mCongressMeta", meta);
   /* У листа нет собственного заголовка с data-i18n: имя конгресса точнее
      любой общей подписи и не требует нового ключа перевода. */
@@ -142,6 +145,8 @@ export function initMobile() {
 
   const list = $("#congressList");
   if (list) new MutationObserver(syncLabels).observe(list, { childList: true, subtree: true });
+  /* Пустой список при смене языка не меняется — наблюдатель молчит. */
+  self.CWI18n?.onChange?.(syncLabels);
   syncLabels();
 
   const mqCompact = window.matchMedia(COMPACT);
