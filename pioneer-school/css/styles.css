@@ -572,13 +572,16 @@ label.ps-inline { flex-direction: row; font-size: 14px; color: var(--md-on-surfa
 /* Ф2: «Причина» в ручном вводе регистрации скрыта, пока не выбрано «Нет»;
    display:flex у label выше перебил бы атрибут hidden. */
 .form-grid label[hidden] { display: none; }
-/* Узкий телефон: ширину выбора школы держит общее правило шапки
-   (shared/style.css, 7.5rem), кнопка «Школы…» — только значок. */
+/* Узкий телефон (аудит 09, U8): в шапке только выбор школы. Заголовок
+   модуля скрыт — название и версия есть в «⋮», раздел назван своим
+   заголовком; выбор школы забирает всё место между «←» и «Школы…»/«⋮».
+   Ширина 0 + flex: длинное имя школы не раздувает обёртку, а обрезается. */
 @media (max-width: 600px) {
-  /* Процентный max-width общего правила не ограничивает вклад в ширину
-     обёртки — без явного значения обёртка брала ширину длинного варианта
-     и выдавливала заголовок модуля. */
-  .md-topbar-v2__actions .ps-school-select { max-width: 7.5rem; }
+  .md-topbar-v2__titles { display: none; }
+  .md-topbar-v2__lead { flex: 0 0 auto; }
+  .md-topbar-v2__actions { flex: 1 1 auto; }
+  .ps-school-switch { flex: 1 1 auto; }
+  .md-topbar-v2__actions .ps-school-select { flex: 1 1 auto; width: 0; max-width: none; }
   .ps-school-manage { padding-inline: 10px; min-width: 44px; justify-content: center; }
   .ps-school-manage__text {
     position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
