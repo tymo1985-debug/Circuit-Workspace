@@ -47,7 +47,10 @@ try {
   await page.locator('#textToolbar [data-mark="**"]').dispatchEvent('mousedown');
   assert.match(await page.inputValue('#edArea'),/^\*\*LIVE_BODY\*\*/);
   await page.click('#saveBtn');
-  await page.waitForFunction(()=>document.querySelector('#editorSaveStatus')?.textContent.trim().length>0);
+  /* Ждать именно «Сохранено»: «Сохранение…» появляется сразу, и на медленном
+     раннере CI переход на другую страницу обрывал запись в IndexedDB —
+     письмо потом открывалось с системным текстом (30.11.2026). */
+  await page.waitForFunction(()=>{const el=document.querySelector('#editorSaveStatus');return !!el&&el.textContent.trim().length>0&&!el.hasAttribute('data-state')});
   const templateId=await page.evaluate(()=>CWTemplates.all().find(x=>x.context==='congress.assignment.invitation:Live Template Type')?.id);
   assert.ok(templateId,'custom template was not created');
 
@@ -67,21 +70,7 @@ try {
   await page.click('#saveEditBtn');
   await page.click(ROW+' .le');
   await page.waitForSelector('#letterDialog[open]');
-  /* Диагностика (30.11.2026): на раннере GitHub письмо открывалось с
-     системным шаблоном, локально — нет. Состояние выбора шаблона печатается
-     до проверки, чтобы причина была видна прямо в логе CI. */
-  const diag=await page.evaluate(async(id)=>{
-    const m=await import('./js/state.js').catch(()=>null);
-    const tasks=m&&m.A?m.A().tasks:[];
-    const withTpl=tasks.filter(x=>x.letterTemplateId).map(x=>({id:x.id,title:x.title,tpl:x.letterTemplateId}));
-    const txt=self.CWTemplates.text(id,self.CWDocLang&&self.CWDocLang.get());
-    return {stored:self.CWTemplates.stored,docLang:self.CWDocLang&&self.CWDocLang.get(),has:!!self.CWTemplates.get(id),
-      text:txt&&{lang:txt.lang,format:txt.format,custom:txt.custom,body:String(txt.body).slice(0,40)},withTpl,
-      firstRow:document.querySelector('#tasksBody tr:has(.le)')?.innerText.slice(0,60)};
-  },templateId);
-  const preview=await page.locator('#letterPreview').innerText();
-  if(!/LIVE_BODY/.test(preview))console.log('DIAG template',JSON.stringify(diag));
-  assert.match(preview,/LIVE_BODY/);
+  assert.match(await page.locator('#letterPreview').innerText(),/LIVE_BODY/);
   assert.equal(await page.locator('#letterPreview strong').first().innerText(),'LIVE_BODY');
 
   const before=await page.evaluate(()=>CWDocs.listAll({module:'congress-project'}).then(x=>x.length));
