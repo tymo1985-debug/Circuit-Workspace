@@ -370,6 +370,18 @@ const PdfExport = {
     if (field.type === 'radio' || field.type === 'checkboxes') {
       // Подпись radio — вопрос со своим «?», двоеточие ему не нужно.
       const text = field.type === 'radio' ? label : this._withColon(label);
+      // «Да / Нет» — рядом с вопросом, если ряд влезает в ширину (30.11.2026,
+      // бланк на одном листе A4). Иначе — прежним рядом под вопросом.
+      if (field.type === 'radio') {
+        doc.setFont('NotoSans');
+        doc.setFontSize(11);
+        const labelEnd = 40 + doc.getTextWidth(this._sanitizeForFont(text)) + 18;
+        const rowW = opts.reduce((w, o) => w + 13 + doc.getTextWidth(this._sanitizeForFont(optLabel(o))) + 18, 0);
+        if (labelEnd + rowW <= 555) {
+          this._label(doc, 40, y, text, 11);
+          return this._checkboxRow(doc, y, opts.map((o, i) => ({ x: i ? 0 : labelEnd, label: optLabel(o) })));
+        }
+      }
       y = this._label(doc, 40, y, text, 11, 515);
       y += 20;
       // Вариант, раскрывающий текстовое поле, печатается своим рядом с линией.
@@ -381,8 +393,18 @@ const PdfExport = {
       if (inline.length) y = this._checkboxRow(doc, y, inline);
       opts.filter(opener).forEach((o) => {
         const other = opener(o);
-        y += 20;
-        y = this._checkboxRow(doc, y, [{ x: 40, label: this._withColon(optLabel(o)) }]);
+        // Тот же ряд, если после него остаётся ≥ 120 пт на «Другой: ____»
+        // (бланк на одном листе A4, 30.11.2026); иначе — своим рядом.
+        doc.setFont('NotoSans');
+        doc.setFontSize(11);
+        const ownW = 13 + doc.getTextWidth(this._sanitizeForFont(this._withColon(optLabel(o)))) + 18;
+        const sameRow = inline.length && (this._lastCheckboxRowEnd || 0) + ownW + 120 <= 555;
+        if (sameRow) {
+          y = this._checkboxRow(doc, y, [{ x: this._lastCheckboxRowEnd, label: this._withColon(optLabel(o)) }]);
+        } else {
+          y += 20;
+          y = this._checkboxRow(doc, y, [{ x: 40, label: this._withColon(optLabel(o)) }]);
+        }
         // Линия начинается после подписи ряда: свой ряд оставляет ей место
         // при любом переводе («Другой:» / «Andere:»).
         const start = Math.max((other.pdf && other.pdf.lineX) || 40, (this._lastCheckboxRowEnd || 0) - 12);
@@ -392,7 +414,7 @@ const PdfExport = {
     }
     if (field.type === 'textarea' && !P.inline) {
       y = this._label(doc, 40, y, this._withColon(label), 10.5, 515);
-      y += 20;
+      y += 18;
       for (let i = 0; i < (field.pdfLines || 1); i++) {
         this._answerLine(doc, 40, y, 515);
         if (i < (field.pdfLines || 1) - 1) y += 22;
@@ -408,7 +430,7 @@ const PdfExport = {
   _blankAfter(field) {
     const P = field.pdf || {};
     if (P.after !== undefined) return P.after;
-    return (field.type === 'textarea' && !P.inline) ? 22 + 6 : 26;
+    return (field.type === 'textarea' && !P.inline) ? 22 + 6 : 24;
   },
 
   async downloadRegistrationBlankForm(config) {
@@ -417,7 +439,7 @@ const PdfExport = {
     this._ensureCyrillicFont(doc);
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
-    let y = 50;
+    let y = 46;
 
     doc.setFont('NotoSans');
     doc.setFontSize(18);
@@ -431,12 +453,12 @@ const PdfExport = {
     doc.setTextColor(90);
     const leadLines = doc.splitTextToSize(this._sanitizeForFont(D('doc.ps.blank.lead')), pageWidth - 80);
     doc.text(leadLines, 40, y);
-    y += 12 + leadLines.length * 13;
+    y += 10 + leadLines.length * 13;
 
     const S = window.RegistrationSchema;
     for (const section of S.sections) {
       if (section.pdfBreak && y > pageHeight - section.pdfBreak) { doc.addPage(); y = 50; }
-      y = this._sectionTitle(doc, y, section.heading);
+      y = this._sectionTitle(doc, y, section.heading) - 2;
       // Текстовое поле, раскрываемое вариантом checkboxes, рисуется в ряду
       // этого варианта (см. _blankField) — отдельно его не печатаем.
       const own = section.fields.filter((f) => !(f.type === 'text' && f.showIf
@@ -447,21 +469,22 @@ const PdfExport = {
         y = this._blankField(doc, y, f, section.fields);
         pending = this._blankAfter(f);
       });
-      // Между разделами — ещё 8 пунктов; линии textarea оставляют место сами.
-      const last = own[own.length - 1];
-      const linesLast = last && last.type === 'textarea' && !(last.pdf && last.pdf.inline);
-      y += pending + (linesLast ? 0 : 8);
+      // Между разделами — шаг последнего поля; линии textarea оставляют место
+      // сами (30.11.2026: прежние +8 пунктов сняты — бланк на одном листе A4).
+      y += pending;
     }
 
-    // Информация для учащегося
-    if (y > pageHeight - 140) { doc.addPage(); y = 50; }
-    doc.setDrawColor(210);
-    doc.line(40, y, 555, y);
-    y += 20;
+    // Информация для учащегося. Перенос — только если блок реально не влезает
+    // (раньше — с запасом 140 пт, и он один уходил на второй лист).
     doc.setFont('NotoSans');
     doc.setFontSize(10.5);
-    doc.setTextColor(70);
     const closingLines = doc.splitTextToSize(this._sanitizeForFont(D('doc.ps.reg.closing')), 515);
+    y -= 10;
+    if (y + 18 + closingLines.length * 13 + 10 + 16 + 28 > pageHeight - 30) { doc.addPage(); y = 50; }
+    doc.setDrawColor(210);
+    doc.line(40, y, 555, y);
+    y += 18;
+    doc.setTextColor(70);
     doc.text(closingLines, 40, y);
     y += closingLines.length * 13 + 10;
 
@@ -472,11 +495,22 @@ const PdfExport = {
     // подпись, одинаковая для бланка, онлайн-страницы и интерактивного PDF.
     doc.text(this._sanitizeForFont(`${this._withColon(D('doc.ps.send.deadline'))} ${deadline}`), 40, y);
     y += 16;
-    doc.text(this._sanitizeForFont(this._withColon(D('doc.ps.send.how'))), 40, y); y += 14;
     // Дефис списка — тоже разметка, а не текст: он был частью строки словаря
     // и переводчику пришлось бы помнить, что его нельзя терять.
-    doc.text(this._sanitizeForFont(`- ${this._withColon(D('doc.ps.send.by_email'))} ${config.email || askElder}`), 50, y); y += 14;
-    doc.text(this._sanitizeForFont(`- ${this._withColon(D('doc.ps.send.by_whatsapp'))} ${config.whatsapp || askElder}`), 50, y);
+    const how = this._sanitizeForFont(this._withColon(D('doc.ps.send.how')));
+    const ways = [
+      `${this._withColon(D('doc.ps.send.by_email'))} ${config.email || askElder}`,
+      `${this._withColon(D('doc.ps.send.by_whatsapp'))} ${config.whatsapp || askElder}`
+    ].map((s) => this._sanitizeForFont(s));
+    // Способы отправки — одной строкой, если влезают (бланк на одном листе).
+    const oneLine = `${how} ${ways.join(';   ')}`;
+    if (doc.getTextWidth(oneLine) <= 515) {
+      doc.text(oneLine, 40, y);
+    } else {
+      doc.text(how, 40, y); y += 14;
+      doc.text(`- ${ways[0]}`, 50, y); y += 14;
+      doc.text(`- ${ways[1]}`, 50, y);
+    }
 
     doc.save('registration-blank-form.pdf');
   },
