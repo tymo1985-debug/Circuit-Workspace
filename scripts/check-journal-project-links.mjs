@@ -90,6 +90,10 @@ ok('район обязателен и должен быть районом', (a
   && (await rejects(() => P.add({ title: 'x' }))) === 'journal-project-invalid-circuit');
 const pNoBody = await P.add({ circuitId: c, title: 'Без описания', body: '   ' });
 ok('пустое описание — поля body нет', !('body' in (await raw(pNoBody))));
+/* Разные createdAt у p1 и p2: проверка порядка «новые сверху» (§5) иначе
+   зависела от скорости машины — на раннере CI оба создавались в одну
+   миллисекунду и порядок решал случайный id (30.11.2026). */
+await sleep(3);
 const p2 = await P.add({ circuitId: c, title: 'Второй проект' });
 const pOther = await P.add({ circuitId: c2, title: 'Проект другого района' });
 
