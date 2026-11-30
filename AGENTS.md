@@ -280,7 +280,8 @@ Delete:  какие удалить (или «нет»)
 
 Правила по уровням: `docs/rules/models.md` (выбор модели — стоп перед пунктом),
 `docs/rules/release.md` (release / version bump only),
-`docs/rules/delivery.md` (ZIP / commit only), `<модуль>/AGENTS.md`
+`docs/rules/delivery.md` (ZIP / commit only), `docs/rules/brand-color.md`
+(смена фирменного цвета only), `<модуль>/AGENTS.md`
 (module-specific), `shared/AGENTS.md` (shared-layer only).
 
 ---
