@@ -77,36 +77,61 @@ const PAGES = [['хаб', '/'], ['Клиндарий', '/circuit-planner/'], ['�
   ['анкета Школы', '/pioneer-school/register.html'], ['Назначения', '/appointments/'], ['Документы', '/documents/'], ['Журнал', '/journal/'], ['Архив', '/archive/']];
 const SKIP = /удал|сброс|очист|delete|reset|clear|снять|убрать|выйти|назад|к модулям|←|импорт|import|восстанов|restore/i;
 
-/* 1. Каждая кнопка первого экрана — на свежей странице. */
-for (const [vw, vh, tag] of [[1440, 900, 'компьютер'], [390, 844, 'телефон']]) {
-  console.log(`\n1. Кнопки первого экрана (${tag})`);
-  for (const [name, url] of PAGES) {
-    const ctx = await newCtx({ width: vw, height: vh });
-    let page = await ctx.newPage(); let errors = watch(page);
-    await page.goto(BASE + url, { waitUntil: 'networkidle' }); await page.waitForTimeout(300);
-    const base = [...await violations(page), ...errors];
-    const list = await page.evaluate((src) => {
-      const skip = new RegExp(src, 'i');
-      return [...document.querySelectorAll('button, [role=button], a[href^="#"]')].map((el, i) => {
-        const r = el.getBoundingClientRect();
-        const label = (el.getAttribute('aria-label') || el.innerText || el.title || el.id || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-        return { i, label, vis: r.width > 0 && r.height > 0 && !el.disabled && !skip.test(label) };
-      }).filter((b) => b.vis);
-    }, SKIP.source);
-    const bad = [];
-    for (const b of list) {
-      await page.close(); page = await ctx.newPage(); errors = watch(page);
-      await page.goto(BASE + url, { waitUntil: 'networkidle' }); await page.waitForTimeout(200);
-      const el = (await page.$$('button, [role=button], a[href^="#"]'))[b.i];
-      if (!el) continue;
-      try { await el.click({ timeout: 1500 }); } catch (e) { continue; }
-      await page.waitForTimeout(350);
-      const v = [...await violations(page), ...errors];
-      if (v.length) bad.push(`«${b.label}»: ${[...new Set(v)].join(' | ')}`);
-    }
-    ok(`${name}: загрузка и ${list.length} кнопок без нарушений`, !base.length && !bad.length, [...base, ...bad].slice(0, 4).join('\n      '));
-    await ctx.close();
+/* 1. Каждая кнопка первого экрана — на свежей странице.
+   Страницы × экраны × части списка кнопок идут параллельно (CSP_CONCURRENCY,
+   по умолчанию 6; кнопки страницы делятся на CSP_PARTS частей, по умолчанию
+   3): каждая часть — в своём контексте, каждая кнопка — на свежей странице,
+   как и раньше. Раздел шёл ~5 минут (30.11.2026). Вывод — в прежнем порядке. */
+async function crawl(vw, vh, name, url, part, parts) {
+  const ctx = await newCtx({ width: vw, height: vh });
+  let page = await ctx.newPage(); let errors = watch(page);
+  await page.goto(BASE + url, { waitUntil: 'networkidle' }); await page.waitForTimeout(300);
+  const base = [...await violations(page), ...errors];
+  const list = await page.evaluate((src) => {
+    const skip = new RegExp(src, 'i');
+    return [...document.querySelectorAll('button, [role=button], a[href^="#"]')].map((el, i) => {
+      const r = el.getBoundingClientRect();
+      const label = (el.getAttribute('aria-label') || el.innerText || el.title || el.id || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+      return { i, label, vis: r.width > 0 && r.height > 0 && !el.disabled && !skip.test(label) };
+    }).filter((b) => b.vis);
+  }, SKIP.source);
+  const bad = [];
+  for (const b of list.filter((_, k) => k % parts === part)) {
+    await page.close(); page = await ctx.newPage(); errors = watch(page);
+    await page.goto(BASE + url, { waitUntil: 'networkidle' }); await page.waitForTimeout(200);
+    const el = (await page.$$('button, [role=button], a[href^="#"]'))[b.i];
+    if (!el) continue;
+    try { await el.click({ timeout: 1500 }); } catch (e) { continue; }
+    await page.waitForTimeout(350);
+    const v = [...await violations(page), ...errors];
+    if (v.length) bad.push(`«${b.label}»: ${[...new Set(v)].join(' | ')}`);
   }
+  await ctx.close();
+  return { name, count: list.length, base: part ? [] : base, bad };
+}
+{
+  // CSP_VIEW=desktop|phone — только один экран (CI гоняет их отдельными
+  // заданиями параллельно); без переменной — оба, как раньше.
+  const VIEWS = [[1440, 900, 'компьютер', 'desktop'], [390, 844, 'телефон', 'phone']]
+    .filter((v) => !process.env.CSP_VIEW || v[3] === process.env.CSP_VIEW);
+  const PARTS = Math.max(1, Number(process.env.CSP_PARTS) || 3);
+  const jobs = [];
+  VIEWS.forEach(([vw, vh]) => PAGES.forEach(([name, url]) => {
+    for (let part = 0; part < PARTS; part++) jobs.push(() => crawl(vw, vh, name, url, part, PARTS));
+  }));
+  const results = new Array(jobs.length);
+  let next = 0;
+  const worker = async () => { while (next < jobs.length) { const k = next++; results[k] = await jobs[k](); } };
+  await Promise.all(Array.from({ length: Math.max(1, Number(process.env.CSP_CONCURRENCY) || 6) }, worker));
+  VIEWS.forEach(([, , tag], vi) => {
+    console.log(`\n1. Кнопки первого экрана (${tag})`);
+    PAGES.forEach((_, pi) => {
+      const at = (vi * PAGES.length + pi) * PARTS;
+      const parts = results.slice(at, at + PARTS);
+      const r = { name: parts[0].name, count: parts[0].count, base: parts[0].base, bad: parts.flatMap((x) => x.bad) };
+      ok(`${r.name}: загрузка и ${r.count} кнопок без нарушений`, !r.base.length && !r.bad.length, [...r.base, ...r.bad].slice(0, 4).join('\n      '));
+    });
+  });
 }
 
 /* 2. Сквозные тракты: то, до чего первым экраном не дотянуться. */

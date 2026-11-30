@@ -39,7 +39,43 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:smoke
       - run: npm run test:update
+
+  # Задания ниже идут параллельно (30.11.2026): выкладка ждёт самое долгое из
+  # них, а не их сумму. Состав проверок прежний.
+  chromium-device:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run test:device
+
+  # CSP: каждая кнопка первого экрана каждой страницы — самая долгая проверка
+  # (~5 мин одним куском). Экраны компьютера и телефона — двумя заданиями.
+  chromium-csp:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        view: [desktop, phone]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:csp
+        env:
+          CSP_VIEW: ${{ matrix.view }}
 
   # Остальные живые прогоны test:release (30.11.2026, решение Алекса):
   # раньше их гоняли только локально перед push — ~10 минут на каждую
@@ -61,7 +97,6 @@ jobs:
       # live-template-integration без CHROME_PATH ищет Chrome по пути macOS.
       - run: echo "CHROME_PATH=$(node -e "console.log(require('playwright').chromium.executablePath())")" >> "$GITHUB_ENV"
       - run: npm run test:template
-      - run: npm run test:csp
       - run: node scripts/live-planner-dialogs.mjs
       - run: node scripts/live-congress-dialogs.mjs
       - run: node scripts/live-docs-dialogs.mjs
@@ -75,7 +110,7 @@ jobs:
   # публикует прежний механизм, гейт не краснеет из-за выкладки.
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [static-and-data, chromium-release, chromium-extended]
+    needs: [static-and-data, chromium-release, chromium-device, chromium-csp, chromium-extended]
     runs-on: ubuntu-latest
     permissions:
       contents: read
