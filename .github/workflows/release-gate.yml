@@ -41,13 +41,41 @@ jobs:
       - run: npm run test:update
       - run: npm run test:device
 
+  # Остальные живые прогоны test:release (30.11.2026, решение Алекса):
+  # раньше их гоняли только локально перед push — ~10 минут на каждую
+  # правку. Теперь они идут здесь, параллельно chromium-release, и выкладка
+  # ждёт их так же, как smoke/update/device. Локально — облегчённый гейт
+  # по затронутому модулю (docs/rules/release.md, § 4).
+  chromium-extended:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # live-template-integration без CHROME_PATH ищет Chrome по пути macOS.
+      - run: echo "CHROME_PATH=$(node -e "console.log(require('playwright').chromium.executablePath())")" >> "$GITHUB_ENV"
+      - run: npm run test:template
+      - run: npm run test:csp
+      - run: node scripts/live-planner-dialogs.mjs
+      - run: node scripts/live-congress-dialogs.mjs
+      - run: node scripts/live-docs-dialogs.mjs
+      - run: node scripts/live-pioneer-dialogs.mjs
+      - run: node scripts/live-ios-icon.mjs
+      - run: node scripts/live-pioneer-task-letters.mjs
+
   # Выкладка на GitHub Pages только после зелёного гейта (аудит 03, P1-4).
   # Работает, когда в Settings → Pages источник = «GitHub Actions». Пока там
   # «Deploy from a branch», шаг ниже это видит и выкладку пропускает: сайт
   # публикует прежний механизм, гейт не краснеет из-за выкладки.
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [static-and-data, chromium-release]
+    needs: [static-and-data, chromium-release, chromium-extended]
     runs-on: ubuntu-latest
     permissions:
       contents: read

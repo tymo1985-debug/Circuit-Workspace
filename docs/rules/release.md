@@ -72,12 +72,50 @@
 вернувшегося пользователя — он останется на старом кэше и ошибка «не
 воспроизводится» будет выглядеть как починенная.
 
-Перед push — `npm run test:release` целиком, а не только `npm test`: CI
-гоняет ещё `test:smoke`, `test:update`, `test:device` (цели касания 44px и
-т.п.). В облачной сессии без скачивания браузера:
-`CHROME_PATH=/opt/pw-browsers/chromium npm run test:release` (симлинк на актуальную
-сборку; часть live-скриптов находит её и сама — `chromium-*/chrome-linux64`, затем
-старое `chrome-linux`).
+### Проверки перед push — по уровням (решение Алекса 30.11.2026)
+
+Полный `test:release` локально перед каждым push стоил ~10 минут на любую
+правку. Теперь **все** его живые прогоны идут в CI (`release-gate.yml`:
+`chromium-release` — smoke/update/device, `chromium-extended` — остальные),
+и выкладка на Pages ждёт зелёного результата всех трёх заданий. Локально
+гоняется только то, что ловит ошибку ДО push по затронутому месту.
+
+**Уровень 1 — всегда (≈2–3 мин):**
+- `npm test` (статический гейт; код 2 только из-за `--depth 1` допустим);
+- точечные `check-*.mjs` затронутого модуля;
+- `live-run.mjs` — живой прогон всех страниц, скриншот 430×900.
+
+**Уровень 2 — плюс живые прогоны затронутого модуля:**
+
+| Тронуто | Добавить |
+|---|---|
+| `pioneer-school/*` (UI, письма, PDF) | `live-pioneer-dialogs.mjs`, `live-pioneer-task-letters.mjs`, `live-tracts.mjs` |
+| `congress-project/*` | `live-congress-dialogs.mjs` |
+| `circuit-planner/*` | `live-planner-dialogs.mjs` |
+| `documents/*` | `live-docs-dialogs.mjs` |
+| `journal/*` | `npm run test:journal` (см. ниже) |
+| шаблоны документов | `npm run test:template` |
+| разметка `<script>`/`<link>`, CSP | `npm run test:csp` |
+| иконки, манифесты | `live-ios-icon.mjs` |
+| CSS, раскладка, цели касания | `npm run test:device` |
+| service worker, прекэш, обновление | `npm run test:update` (обязателен, см. AGENTS.md) |
+
+**Уровень 3 — полный `test:release` локально** только когда правится КОД
+общего слоя (`shared/*.js`, `shared/*.css`, хаб), `shared/db.js`/бэкап/
+восстановление или несколько модулей сразу. Подъём версии сам по себе
+(`version.js`, `release-manifest.js`, `precache-manifest.js`) — не код:
+хватает уровней 1–2.
+
+**После push** — результат CI обязателен к просмотру: красный гейт чинится
+первым делом, следующая правка не начинается. Если в Pages источник ещё
+«Deploy from a branch», сайт обновляется ДО гейта — пока это так, уровень 3
+обязателен для любой правки `shared/*`, а не только кода.
+
+В облачной сессии без скачивания браузера: `CHROME_PATH=/opt/pw-browsers/chromium`
+перед командой (симлинк на актуальную сборку; часть live-скриптов находит её
+и сама — `chromium-*/chrome-linux64`, затем старое `chrome-linux`).
+`npm run test:release` в клоне `--depth 1` обрывается на первом шаге (код 2
+у `npm test`) — остальные шаги тогда запускать по одному.
 
 Живые прогоны Журнала (`npm run test:journal`, ~6 минут) в `test:release` не
 входят и запускаются **только когда правится сам Журнал** (`journal/*`) —
