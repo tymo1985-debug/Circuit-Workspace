@@ -862,3 +862,8 @@ label.ps-inline { flex-direction: row; font-size: 14px; color: var(--md-on-surfa
 .ps-after-add summary { cursor: pointer; color: var(--md-primary); font-size: 14px; }
 .ps-after-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 900px) { .ps-after-lay { grid-template-columns: 1fr; } }
+
+/* Контакты преподавателей класса — для писем-заданий (30.11.2026). */
+.ps-cls-contacts { margin-top: 8px; font-size: 12px; }
+.ps-cls-contacts > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.ps-cls-contacts .ps-cls-teachers { margin-top: 6px; }

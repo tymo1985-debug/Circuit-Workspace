@@ -4,6 +4,9 @@
 //  - Класс — запись хранилища `classes`: { id, name, teacherA, teacherB }.
 //    У каждого класса своя пара преподавателей А/Б (Ф6 берёт её для заданий).
 //    Старые классы без teacherA/teacherB читаются как пустые — миграции нет.
+//  - Контакты преподавателей (30.11.2026, письма-задания): teacherAEmail,
+//    teacherAPhone, teacherBEmail, teacherBPhone. Нет поля — пусто, миграции
+//    нет. Обезличивание школы их стирает (PSAnonymize.classRecord).
 //  - В классы распределяются только подтвердившие (willCome / attended);
 //    ждущие ответа остаются «без класса».
 //  - Супруги и родственники (любая связь карточки) держатся в одном классе.
@@ -15,6 +18,7 @@
 
 const PSClasses = {
   CONFIRMED: ['willCome', 'attended'],
+  CONTACT_KEYS: ['teacherAEmail', 'teacherAPhone', 'teacherBEmail', 'teacherBPhone'],
   MAX: 12,
 
   isConfirmed(s) { return this.CONFIRMED.includes(s && s.status); },
@@ -125,7 +129,7 @@ const PSClasses = {
     const rec = await DB.get('classes', id);
     if (!rec) return null;
     const next = { ...rec };
-    ['name', 'teacherA', 'teacherB'].forEach((k) => { if (k in patch) next[k] = String(patch[k] || '').trim(); });
+    ['name', 'teacherA', 'teacherB'].concat(this.CONTACT_KEYS).forEach((k) => { if (k in patch) next[k] = String(patch[k] || '').trim(); });
     if (!next.name) next.name = rec.name;
     return DB.put('classes', next);
   },

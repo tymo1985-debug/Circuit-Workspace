@@ -8,6 +8,7 @@
 // с выбором из списка, пол, происхождение, статус, класс, связи, языки
 // учебника, задания, история без причин.
 // Что стирается: ФИО (→ «Пионер №N»), email, телефон, адрес, доп. сведения,
+// контакты преподавателей классов (имена преподавателей остаются),
 // любые свои текстовые столбцы, причины статуса (в карточке, в истории, в
 // отметках о прошлых приглашениях — и в ДРУГИХ школах), ответы анкет кроме
 // выбора из списка, имена и причины в ручных строках S-253.
@@ -42,6 +43,14 @@ const PSAnonymize = {
   dropReasons(list, onlySchoolId) {
     return (Array.isArray(list) ? list : []).map((p) =>
       (p && (!onlySchoolId || p.schoolId === onlySchoolId)) ? { ...p, reason: '' } : p);
+  },
+
+  // Класс: имена преподавателей остаются (как было), контакты — стираются.
+  CLASS_CONTACTS: ['teacherAEmail', 'teacherAPhone', 'teacherBEmail', 'teacherBPhone'],
+  classRecord(rec) {
+    const out = { ...rec };
+    this.CLASS_CONTACTS.forEach((k) => { if (k in out) out[k] = ''; });
+    return out;
   },
 
   student(rec, name, columns) {

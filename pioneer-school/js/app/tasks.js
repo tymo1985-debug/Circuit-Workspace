@@ -87,7 +87,13 @@ function renderTaskEditor(ctx) {
     <label><span>${esc(T('ps.task.text_lang'))}</span><select id="te-lang" data-ro-allow>${langs.map((c) => opt(c, Students.languageName(c), lang)).join('')}</select></label>
     <label><span>${esc(T('ps.task.f.title'))}</span><input type="text" id="te-title" value="${esc(own.title || '')}"></label>
     <label><span>${esc(T('ps.task.f.situation'))}</span><textarea id="te-situation" rows="3">${esc(own.situation || '')}</textarea></label>
-    <label><span>${esc(T('ps.task.f.description'))}</span><textarea id="te-description" rows="5">${esc(own.description || '')}</textarea></label>
+    <div class="ps-task-row">
+      <label><span>${esc(T('ps.task.f.kind'))}</span><input type="text" id="te-kind" value="${esc(own.kind || '')}"></label>
+      <label><span>${esc(T('ps.task.f.time'))}</span><input type="text" id="te-time" value="${esc(own.time || '')}"></label>
+    </div>
+    <label><span>${esc(T('ps.task.f.note'))}</span><textarea id="te-note" rows="2">${esc(own.note || '')}</textarea></label>
+    <label><span>${esc(T('ps.task.f.description'))}</span><textarea id="te-description" rows="7">${esc(own.description || '')}</textarea></label>
+    <p class="hint">${esc(T('ps.task.markup_hint'))}</p>
     <div class="ps-task-row">
       <label><span>${esc(T('ps.task.f.lesson'))}</span><select id="te-lesson">${opt('', '—', t.lesson || '')}${Array.from({ length: PSTasks.LESSONS }, (_, i) => opt(i + 1, String(i + 1), t.lesson)).join('')}</select></label>
       <label><span>${esc(T('ps.task.f.participants'))}</span><select id="te-count">${[2, 3, 4].map((n) => opt(n, String(n), t.participants)).join('')}</select></label>
@@ -97,15 +103,20 @@ function renderTaskEditor(ctx) {
       return opt(n, T('ps.sch.practical_n', { n }) + ' · ' + T('ps.sch.lesson_label', { n: PSSchedule.label(at.id) }) + ' · ' + T('ps.task.day_n', { n: at.day }), t.practical);
     }).join('')}</select></label>
     <label><span>${esc(T('ps.task.f.rule'))}</span><select id="te-rule">${PSTasks.RULES.map((r) => opt(r, T('ps.task.rule.' + r), t.rule)).join('')}</select></label>
-    <p class="hint">${esc(T('ps.task.shared_hint'))}</p>`;
+    <p class="hint">${esc(T('ps.task.shared_hint'))}</p>
+    <div class="btn-row"><button type="button" class="md-btn md-btn-outlined" id="te-official">${esc(T('ps.task.official'))}</button></div>`;
+  $('#te-official').onclick = () => taskLoadOfficial();
   $('#te-lang').onchange = (e) => { taskUi.lang = e.target.value; renderTasks(); };
   const save = async () => {
     const texts = { ...(t.texts || {}) };
-    texts[lang] = { title: $('#te-title').value.trim(), situation: $('#te-situation').value.trim(), description: $('#te-description').value.trim() };
+    texts[lang] = {
+      title: $('#te-title').value.trim(), situation: $('#te-situation').value.trim(), description: $('#te-description').value.trim(),
+      kind: $('#te-kind').value.trim(), time: $('#te-time').value.trim(), note: $('#te-note').value.trim()
+    };
     await PSTasks.saveTask({ ...t, texts, lesson: Number($('#te-lesson').value) || null, practical: Number($('#te-practical').value) || null, participants: Number($('#te-count').value), rule: $('#te-rule').value });
     renderTasks();
   };
-  ['#te-title', '#te-situation', '#te-description', '#te-lesson', '#te-practical', '#te-count', '#te-rule'].forEach((id) => { $(id).onchange = save; });
+  ['#te-title', '#te-situation', '#te-description', '#te-kind', '#te-time', '#te-note', '#te-lesson', '#te-practical', '#te-count', '#te-rule'].forEach((id) => { $(id).onchange = save; });
 }
 
 function renderTaskDistribution(ctx, cls) {
@@ -144,7 +155,10 @@ function renderTaskDistribution(ctx, cls) {
         <label><span>${esc(T('ps.task.f.teacher'))}</span><select class="td-teacher" data-no="${t.no}">
           ${dayOpt('', T('ps.task.auto_value', { v: res.autoTeacher ? taskTeacherLabel(res.autoTeacher) : '—' }), slot.teacher || '')}
           ${PSTasks.TEACHERS.map((l) => dayOpt(l, taskTeacherLabel(l) + (taskTeacherName(cls, l, ctx.assignment) ? ' · ' + taskTeacherName(cls, l, ctx.assignment) : ''), slot.teacher)).join('')}</select></label>
+        <label><span>${esc(T('ps.task.f.signer'))}</span><select class="td-signer" data-no="${t.no}">
+          ${PSTasks.SIGNERS.map((w) => dayOpt(w, taskSignerLabel(cls, w, ctx.assignment), PSTasks.signerOf(slot, res))).join('')}</select></label>
       </div>
+      <div class="btn-row"><button type="button" class="md-btn md-btn-tonal td-letter" data-no="${t.no}" data-ro-allow ${slot.people.length ? '' : 'disabled'}>${esc(T('ps.task.letter'))}</button></div>
     </details>`;
   }).join('');
 
@@ -167,6 +181,106 @@ function renderTaskDistribution(ctx, cls) {
     });
   });
   $all('.td-teacher', box).forEach((s) => { s.onchange = () => update(Number(s.dataset.no), (slot) => { slot.teacher = s.value || null; }); });
+  $all('.td-signer', box).forEach((s) => { s.onchange = () => update(Number(s.dataset.no), (slot) => { slot.signer = s.value || null; }); });
+  $all('.td-letter', box).forEach((b) => { b.onclick = () => taskIssueLetter(cls, Number(b.dataset.no)); });
+}
+
+// ---------- ПИСЬМА-ЗАДАНИЯ (30.11.2026) ----------
+// Формат оригинала — js/export/taskLetterPdf.js, тексты — js/modules/taskSource.js
+// (решения Алекса там же). Один PDF на задание, все участники в нём.
+
+function taskSignerLabel(cls, who, assignment) {
+  if (who === 'me') return T('ps.task.signer.me');
+  const name = taskTeacherName(cls, who, assignment);
+  return taskTeacherLabel(who) + (name ? ' · ' + name : '');
+}
+
+/** Кто подписывает: { name, email, phone }. 'me' — отправитель хаба. */
+async function taskSigner(cls, who, assignment) {
+  if (who === 'me') {
+    if (self.CWSender) { try { await self.CWSender.ready(); } catch (e) { /* деградация — прежний снимок */ } }
+    const s = (self.CWSender && self.CWSender.get()) || {};
+    return { name: String(s.name || '').trim(), email: String(s.email || '').trim(), phone: String(s.phone1 || s.phone2 || '').trim(), who };
+  }
+  const L = who === 'A' ? 'A' : 'B';
+  return {
+    name: taskTeacherName(cls, who, assignment),
+    email: String((cls || {})['teacher' + L + 'Email'] || '').trim(),
+    phone: String((cls || {})['teacher' + L + 'Phone'] || '').trim(),
+    who
+  };
+}
+
+/** Данные письма. Язык — языка школы, если письма на нём загружены, иначе русский. */
+function taskLetterPayload(ctx, cls, t, signer) {
+  const schoolLang = taskSchoolLang();
+  const lang = PSTaskSource.has(schoolLang) ? schoolLang : PSTaskSource.FALLBACK_LANG;
+  const pack = PSTaskSource.pack(lang);
+  const meta = PSTaskSource.META[t.no] || {};
+  const own = (pack.tasks || {})[t.no] || {};
+  const txt = PSTasks.text(t, lang);
+  const slot = PSTasks.slot(ctx.all, cls.id, t.no);
+  const byId = new Map(ctx.students.map((s) => [s.id, s]));
+  const locale = (PSDocLang.LOCALES || {})[lang] || 'ru-RU';
+  let date = '';
+  try { date = new Date().toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { date = psDate(self.CWDates ? self.CWDates.today() : ''); }
+  const practical = t.practical || meta.practical;
+  return {
+    lang, schoolLang, fallback: lang !== schoolLang, pack, no: t.no,
+    form: own.form || '', code: meta.code || '',
+    date,
+    day: (pack.days || {})[practical] || '',
+    lessonTitle: own.lessonTitle || '',
+    kind: txt.kind, time: txt.time, situation: txt.situation, note: txt.note, description: txt.description,
+    people: slot.people.map((id) => byId.get(id)).filter(Boolean).map((s) => Students.fullName(s)),
+    signer
+  };
+}
+
+async function taskIssueLetter(cls, no) {
+  if (!cls) return;
+  if (!(await PSPdf.ensure('taskletter'))) return;
+  const ctx = await taskContext();
+  const t = ctx.library.find((x) => x.no === no);
+  const slot = PSTasks.slot(ctx.all, cls.id, no);
+  if (!t || !slot.people.length) return void Dlg.alert(T('ps.task.letter_no_people'));
+  const res = PSTasks.resolve(t, slot, ctx.days);
+  const who = PSTasks.signerOf(slot, res);
+  const signer = await taskSigner(cls, who, ctx.assignment);
+  if (!signer.name) return void Dlg.alert(T(who === 'me' ? 'ps.task.letter_no_sender' : 'ps.task.letter_no_teacher'));
+  const p = taskLetterPayload(ctx, cls, t, signer);
+  if (!p.situation && !p.description) return void Dlg.alert(T('ps.task.letter_no_text'));
+  let filename;
+  try {
+    const doc = PSTaskLetter.build(p);
+    filename = PSTaskLetter.filename(p, T('ps.task.letter_file'));
+    doc.save(filename);
+  } catch (error) {
+    return void Dlg.alert(T('ps.app.pdf_failed', { error: error.message }));
+  }
+  taskStatus(p.fallback ? T('ps.task.letter_fallback', { lang: Students.languageName(p.schoolLang) }) : T('ps.task.letter_done', { file: filename }));
+  Letters.snapshotFor({
+    templateId: 'ps-task-letter', context: 'school.task.letter',
+    title: T('ps.task.letter_title', { n: t.no }), lang: p.lang, format: 'text', subject: '',
+    body: PSTaskLetter.plainText(p),
+    data: { task: t.no, classId: cls.id, signer: who }
+  }, { entity: 'task', id: cls.id + ':' + t.no, title: (p.people || []).join(', ') }, 'print', false);
+}
+
+/** «Загрузить официальные тексты» — русские тексты библиотеки заменяются (решение Алекса). */
+async function taskLoadOfficial() {
+  if (!(await PSPdf.ensure('tasksrc'))) return;
+  const lang = PSTaskSource.FALLBACK_LANG;
+  const lib = await PSTasks.library();
+  const { library, changed } = PSTasks.applyOfficial(lib, PSTaskSource, lang);
+  if (!changed.length) return void Dlg.alert(T('ps.task.official_same'));
+  const filled = lib.filter((t) => changed.includes(t.no) && PSTasks.TEXT_FIELDS.some((k) => String(((t.texts || {})[lang] || {})[k] || '').trim())).length;
+  const ok = await Dlg.confirm(T('ps.task.official_confirm', { n: changed.length, own: filled }), { okLabel: T('ps.task.official_ok'), danger: filled > 0 });
+  if (!ok) return;
+  await DB.setMeta(PSTasks.KEYS.library, library);
+  taskUi.lang = lang;
+  await renderTasks();
+  taskStatus(T('ps.task.official_done', { n: changed.length }));
 }
 
 async function taskAutoFill(ctx, cls) {

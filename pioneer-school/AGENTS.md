@@ -131,7 +131,7 @@
 
 ## Классы и учебники (Ф5, 15.11.2026) — инварианты
 
-- Класс — `{ id, name, teacherA, teacherB }`; логика — `js/modules/classes.js`.
+- Класс — `{ id, name, teacherA, teacherB }` (+ контакты преподавателей с 1.36.0); логика — `js/modules/classes.js`.
   В классы — только подтвердившие; «Предложить» не трогает распределённых;
   связанные карточки держатся вместе. Запись класса пионера — только
   `Students.setClass` (журнал).
@@ -144,7 +144,7 @@
 
 - Логика — `js/modules/tasks.js` (`PSTasks`), экран — раздел `#tasks`.
 - Общее для всех школ (`GLOBAL_META`): `taskLibrary` (ровно 18, читать только
-  через `PSTasks.library()`; поле `practical` 1–4 — список Алекса). У школы:
+  через `PSTasks.library()`; поле `practical` 1–4 — из официальных писем, 1.36.0). У школы:
   meta `tasks` (`{ [classId]: { [no]: { people, teacher, day } } }`,
   `people[0]` — главный, `teacher: null` — «как в расписании»).
 - Когда и у кого — только `PSTasks.resolve(task, slot, days)`: день и время —
@@ -159,6 +159,25 @@
   (`PSTasks.propose`) не трогает заполненные места.
 - Тексты библиотеки всегда текущие (снимков нет — решение Алекса).
 - Проверка — `scripts/check-pioneer-tasks.mjs`.
+
+## Письма-задания (1.36.0, 30.11.2026) — инварианты
+
+- Официальные тексты — `js/modules/taskSource.js` (`PSTaskSource`: `META` —
+  урок и практическое занятие, `LANGS.<язык>` — бланк и 18 текстов; новый
+  язык — новый ключ, без кода). Решения Алекса — его шапка.
+- Замена русских текстов библиотеки — только кнопкой (`taskLoadOfficial` →
+  `PSTasks.applyOfficial`, чистая): меняет `texts.ru`, `lesson`,
+  `practical`; другие языки, участники, правило — нет.
+- Текст задания: `title`, `situation`, `description` + `kind`, `time`,
+  `note` (`PSTasks.TEXT_FIELDS`). Разметка указаний: строка — абзац,
+  «• » — пункт, `*…*` — курсив.
+- Подпись — `slot.signer` (`'me'` / `'A'` / `'Б'`, null — `signerOf`:
+  преподаватель урока → «Я»). Контакты — `teacherAEmail/Phone`,
+  `teacherBEmail/Phone` класса (`PSClasses.CONTACT_KEYS`); обезличивание
+  стирает их (`PSAnonymize.classRecord`).
+- PDF — `js/export/taskLetterPdf.js` (`PSTaskLetter.build`), текстом,
+  Noto Sans regular/bold/italic; один файл на задание; снимок в `CWDocs`
+  (`school.task.letter`). Проверка — `scripts/check-pioneer-task-letters.mjs`.
 
 ## Расписание (Ф6a, 20.11.2026) — инварианты
 
@@ -198,7 +217,7 @@
 
 ## Ленивая догрузка библиотек (N-3, закрыт 31.08.2026) — инварианты
 
-- Четыре набора `pdf`, `import`, `excel`, `form` — `js/pdfstack.js` (`SETS`)
+- Наборы `pdf`, `import`, `excel`, `form`, `tasksrc`, `taskletter` — `js/pdfstack.js` (`SETS`)
   поверх общего `shared/pdfstack.js`. Тяжёлым вендорам и сборщикам набора
   (`PdfExport`, `PdfImport`, `XlsxExport`, `PdfFormExport`) не место в
   разметке; каждая точка выдачи — после `ensure()`.

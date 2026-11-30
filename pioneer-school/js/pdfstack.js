@@ -56,6 +56,21 @@ const PSPdf = {
       '../shared/vendor/xlsx.full.min.js',
       'js/export/xlsxExport.js',
     ],
+    /* Письма-задания (30.11.2026): официальные тексты — отдельно, они нужны и
+       кнопке «Загрузить официальные тексты» без всякого PDF; само письмо —
+       jsPDF, шрифт трёх начертаний (жирные метки, курсив ссылок), тексты,
+       сборщик. Общий файл двух наборов грузится один раз (CWPdfStack.script). */
+    tasksrc: [
+      'js/modules/taskSource.js',
+    ],
+    taskletter: [
+      '../shared/vendor/jspdf.umd.min.js',
+      '../shared/fonts/noto-sans-pdf-regular.js',
+      '../shared/fonts/noto-sans-pdf-bold.js',
+      '../shared/fonts/noto-sans-pdf-italic.js',
+      'js/modules/taskSource.js',
+      'js/export/taskLetterPdf.js',
+    ],
     /* Интерактивная анкета (AcroForm): pdf-lib, fontkit для внедрения
        кириллического шрифта, сам шрифт формы, сборщик. */
     form: [

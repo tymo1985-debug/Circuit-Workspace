@@ -233,15 +233,16 @@ function mergeLedger(...lists) {
 async function anonymizeIn(db, schoolId, at) {
   const A = typeof PSAnonymize !== 'undefined' ? PSAnonymize : null;
   if (!A) throw new Error('PSAnonymize not loaded');
-  const rt = db.transaction(['meta', 'students', 'registrations'], 'readonly');
+  const rt = db.transaction(['meta', 'students', 'registrations', 'classes'], 'readonly');
   const meta = rt.objectStore('meta');
-  const [schoolsRec, ledgerRec, columnsRec, s253Rec, students, regs] = await Promise.all([
+  const [schoolsRec, ledgerRec, columnsRec, s253Rec, students, regs, classes] = await Promise.all([
     reqP(meta.get('schools')),
     reqP(meta.get('anonymizedSchools')),
     reqP(meta.get('studentColumns')),
     reqP(meta.get(physicalKey(schoolId, 'afterSchool_s253'))),
     reqP(rt.objectStore('students').getAll()),
-    reqP(rt.objectStore('registrations').getAll(schoolRange(schoolId)))
+    reqP(rt.objectStore('registrations').getAll(schoolRange(schoolId))),
+    reqP(rt.objectStore('classes').getAll(schoolRange(schoolId)))
   ]);
   const schools = (schoolsRec && Array.isArray(schoolsRec.value) ? schoolsRec.value : []).map((x) => ({ ...x }));
   const school = schools.find((x) => x.id === schoolId);
@@ -257,10 +258,11 @@ async function anonymizeIn(db, schoolId, at) {
   school.anonymizedAt = school.anonymizedAt || at;
   const now = new Date().toISOString();
 
-  const wt = db.transaction(['meta', 'students', 'registrations'], 'readwrite');
+  const wt = db.transaction(['meta', 'students', 'registrations', 'classes'], 'readwrite');
   own.forEach((r, i) => wt.objectStore('students').put(A.student(r, name(i + 1), columns)));
   others.forEach((r) => wt.objectStore('students').put({ ...r, previousInvites: A.dropReasons(r.previousInvites, schoolId) }));
   (regs || []).forEach((r) => wt.objectStore('registrations').put(A.registration(r)));
+  (classes || []).forEach((c) => wt.objectStore('classes').put(A.classRecord(c)));
   if (s253Rec) wt.objectStore('meta').put({ ...s253Rec, value: A.s253(s253Rec.value, manualName), updatedAt: now });
   wt.objectStore('meta').put({ key: 'schools', value: schools, updatedAt: now });
   wt.objectStore('meta').put({ key: 'anonymizedSchools', value: ledger, updatedAt: now });

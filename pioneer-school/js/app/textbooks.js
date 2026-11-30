@@ -69,7 +69,16 @@ async function renderTextbooks() {
       ${c.isNew ? '' : `<div class="ps-cls-teachers">
         <label><span>${esc(T('ps.app.prepodavatel_a'))}</span><input type="text" class="cls-teacher" data-id="${esc(c.id)}" data-key="teacherA" value="${esc(c.teacherA || '')}" placeholder="${esc(phA)}" ${preview ? 'disabled' : ''}></label>
         <label><span>${esc(T('ps.ui.prepodavatel_b'))}</span><input type="text" class="cls-teacher" data-id="${esc(c.id)}" data-key="teacherB" value="${esc(c.teacherB || '')}" placeholder="${esc(phB)}" ${preview ? 'disabled' : ''}></label>
-      </div>`}
+      </div>
+      <details class="ps-cls-contacts">
+        <summary>${esc(T('ps.cls.contacts'))}</summary>
+        <p class="hint">${esc(T('ps.cls.contacts_hint'))}</p>
+        <div class="ps-cls-teachers">
+          ${[['A', 'ps.app.prepodavatel_a'], ['B', 'ps.ui.prepodavatel_b']].map(([L, key]) => `
+          <label><span>${esc(T(key))} · ${esc(T('ps.cls.email'))}</span><input type="email" class="cls-teacher" data-id="${esc(c.id)}" data-key="teacher${L}Email" value="${esc(c['teacher' + L + 'Email'] || '')}" autocomplete="off" ${preview ? 'disabled' : ''}></label>
+          <label><span>${esc(T(key))} · ${esc(T('ps.cls.phone'))}</span><input type="tel" class="cls-teacher" data-id="${esc(c.id)}" data-key="teacher${L}Phone" value="${esc(c['teacher' + L + 'Phone'] || '')}" autocomplete="off" ${preview ? 'disabled' : ''}></label>`).join('')}
+        </div>
+      </details>`}
       ${clsMembersHtml(members, ctx)}
       ${others ? `<p class="hint">${esc(T('ps.cls.others', { n: others }))}</p>` : ''}
       ${!preview && !c.isNew && !members.length && !others ? `<button type="button" class="md-btn md-btn-text cls-remove" data-id="${esc(c.id)}">${esc(T('ps.app.udalit'))}</button>` : ''}

@@ -115,6 +115,8 @@ const ASSETS = [
   './js/utils/zip.js',
   './js/modules/dispatch.js',
   './js/export/pdfExport.js',
+  './js/export/taskLetterPdf.js',
+  './js/modules/taskSource.js',
   './js/export/pdfFormExport.js',
   './js/export/excelExport.js',
   './js/export/xlsxExport.js',
@@ -125,6 +127,8 @@ const ASSETS = [
   // Шрифты для PDF: встраиваются в сами PDF-файлы (кириллица в бланке и в
   // интерактивной анкете), поэтому нужны офлайн.
   '../shared/fonts/noto-sans-pdf-regular.js',
+  '../shared/fonts/noto-sans-pdf-bold.js',
+  '../shared/fonts/noto-sans-pdf-italic.js',
   // ВСЁ НИЖЕ ДОГРУЖАЕТСЯ ПО КНОПКЕ (30.08.2026, находка N-3), но в прекэше
   // обязано лежать: файл, который тянет js/pdfstack.js, невидим для
   // check-shared-precache.mjs — тот разбирает разметку, а в разметке этих

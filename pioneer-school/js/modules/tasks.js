@@ -20,6 +20,11 @@
 //    наследие до Ф6a: хранится как было, не читается.
 //  - «Распределить автоматически» заполняет только пустые места; ручные
 //    решения не трогает. Нарушение правила — предупреждение, не запрет.
+//  - Письма-задания (30.11.2026): тексты задания — ещё `kind` («1
+//    (демонстрация)»), `time`, `note`; официальные тексты (js/modules/
+//    taskSource.js) заменяют русские по кнопке — `applyOfficial`. У места —
+//    `signer`: кто подписывает письмо ('me' — отправитель хаба, 'A' / 'Б' —
+//    преподаватель класса); null — преподаватель урока задания, иначе «Я».
 // Функции без DB — чистые (scripts/check-pioneer-tasks.mjs).
 
 const PSTasks = {
@@ -28,6 +33,8 @@ const PSTasks = {
   DAYS: 6,
   PRACTICALS: [1, 2, 3, 4],
   TEACHERS: ['A', 'Б'],
+  SIGNERS: ['me', 'A', 'Б'],
+  TEXT_FIELDS: ['title', 'situation', 'description', 'kind', 'time', 'note'],
   RULES: ['sameOrRelated', 'brothers', 'sisters', 'any'],
   MIN_PEOPLE: 2,
   MAX_PEOPLE: 4,
@@ -75,15 +82,40 @@ const PSTasks = {
     const texts = (task && task.texts) || {};
     const filled = (code) => {
       const t = texts[code];
-      return t && ['title', 'situation', 'description'].some((k) => String(t[k] || '').trim());
+      return t && this.TEXT_FIELDS.some((k) => String(t[k] || '').trim());
     };
     const order = [lang, this.FALLBACK_LANG].concat(Object.keys(texts)).filter(Boolean);
     const used = order.find(filled);
     const t = used ? texts[used] : {};
-    return {
-      title: String(t.title || ''), situation: String(t.situation || ''), description: String(t.description || ''),
-      lang: used || null, fallback: !!used && used !== lang
-    };
+    const out = { lang: used || null, fallback: !!used && used !== lang };
+    this.TEXT_FIELDS.forEach((k) => { out[k] = String(t[k] || ''); });
+    return out;
+  },
+
+  /**
+   * Официальные тексты → библиотека. Чистая функция (решение Алекса
+   * 30.11.2026: заменить свои тексты). Меняются ТОЛЬКО texts[lang], урок и
+   * практическое занятие; участники, правило и другие языки — как были.
+   *  source — PSTaskSource. → { library, changed: номера, где что-то поменялось }
+   */
+  applyOfficial(library, source, lang) {
+    const changed = [];
+    const next = this.normalizeLibrary(library).map((t) => {
+      const off = source && source.libraryText(t.no, lang);
+      const meta = source && source.META[t.no];
+      if (!off || !meta) return t;
+      const texts = { ...(t.texts || {}), [lang]: off };
+      const out = { ...t, texts, lesson: meta.lesson, practical: meta.practical };
+      if (JSON.stringify(out) !== JSON.stringify(t)) changed.push(t.no);
+      return out;
+    });
+    return { library: next, changed };
+  },
+
+  /** Кто подписывает письмо места: своя отметка → преподаватель урока → «Я». */
+  signerOf(slot, res) {
+    if (slot && this.SIGNERS.includes(slot.signer)) return slot.signer;
+    return res && this.TEACHERS.includes(res.teacher) ? res.teacher : 'me';
   },
 
   // ---------- Распределение ----------
@@ -96,13 +128,14 @@ const PSTasks = {
     return {
       people: Array.isArray(s.people) ? s.people.filter(Boolean) : [],
       teacher: this.TEACHERS.includes(s.teacher) ? s.teacher : null,
-      day: Number(s.day) >= 1 && Number(s.day) <= this.DAYS ? Number(s.day) : null
+      day: Number(s.day) >= 1 && Number(s.day) <= this.DAYS ? Number(s.day) : null,
+      signer: this.SIGNERS.includes(s.signer) ? s.signer : null
     };
   },
 
   setSlot(all, classId, no, slot) {
     const next = { ...(all || {}) };
-    next[classId] = { ...(next[classId] || {}), [no]: { people: slot.people || [], teacher: slot.teacher || null, day: slot.day || null } };
+    next[classId] = { ...(next[classId] || {}), [no]: { people: slot.people || [], teacher: slot.teacher || null, day: slot.day || null, signer: this.SIGNERS.includes(slot.signer) ? slot.signer : null } };
     return next;
   },
 
