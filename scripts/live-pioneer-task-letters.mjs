@@ -64,6 +64,15 @@ ok('18 заданий с занятием и уроком', lib.length === 18 &&
 ok('вид задания проставлен', lib[0].k === '1 (демонстрация)');
 ok('поля «Вид», «Время», «Примечание» в редакторе', await page.locator('#te-kind').inputValue() !== '' && await page.locator('#te-time').count() === 1 && await page.locator('#te-note').count() === 1);
 
+console.log('\n1a. Библиотека: полное название и PDF без класса (01.12.2026)');
+await page.screenshot({ path: '/tmp/live-task-library.png', fullPage: false });
+ok('название не обрезано многоточием', await page.evaluate(() => [...document.querySelectorAll('.ps-task-li span')].every((el) => el.scrollWidth <= el.clientWidth + 1 && getComputedStyle(el).textOverflow !== 'ellipsis')));
+ok('кнопка PDF у каждого из 18 заданий', await page.locator('.ps-task-dl').count() === 18);
+const [blankDl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('.ps-task-dl[data-no="5"]')]);
+await blankDl.saveAs('/tmp/live-task-blank.pdf');
+ok('пустое письмо: «Задание 05.pdf», без имени', /Задание 05\.pdf/.test(await page.locator('#task-status').textContent()));
+ok('пустое письмо — PDF', fs.readFileSync('/tmp/live-task-blank.pdf').subarray(0, 5).toString() === '%PDF-');
+
 console.log('\n2. Класс, контакты, участники');
 await page.evaluate(async () => {
   const cls = await PSClasses.add('Класс 1');
@@ -98,6 +107,20 @@ ok('снимок в архиве выданных: участники, подп�
 await page.selectOption('.td-signer[data-no="1"]', 'me');
 await page.waitForTimeout(400);
 ok('выбор «Я» запоминается у места', await page.evaluate(async () => { const c = (await PSClasses.list())[0]; return PSTasks.slot(await PSTasks.assignments(), c.id, 1).signer; }) === 'me');
+
+console.log('\n4. Все письма (ZIP)');
+const zipDialogs = dialogs.length;
+const [zipDl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#task-zip-all')]);
+await zipDl.saveAs('/tmp/live-task-letters.zip');
+const zip = fs.readFileSync('/tmp/live-task-letters.zip');
+const zipText = zip.toString('utf8');
+// у задания 1 подписывает «Я», а имени отправителя в тесте нет → задание не готово
+const pdfs = (zipText.match(/\.pdf/g) || []).length;
+ok('ZIP: 17 PDF (имя в локальном и центральном заголовке)', zip.subarray(0, 2).toString() === 'PK' && pdfs === 34, String(pdfs));
+ok('ZIP: пустые письма по номерам', /Задание 02\.pdf/.test(zipText) && /Задание 18\.pdf/.test(zipText) && !/Задание 01/.test(zipText));
+const ask = dialogs.slice(zipDialogs).find((d) => d.type === 'confirm');
+ok('заранее перечислено неготовое задание 1', !!ask && /Задание 1:/.test(ask.message) && /отправител/.test(ask.message), ask && ask.message);
+ok('статус: 17 писем', /17/.test(await page.locator('#task-status').textContent()));
 
 ok('ошибок на странице нет', errors.length === 0, errors.slice(0, 3).join(' | '));
 await browser.close();

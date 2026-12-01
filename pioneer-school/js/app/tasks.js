@@ -65,10 +65,13 @@ async function renderTasks() {
   const lang = taskSchoolLang();
   $('#task-list').innerHTML = ctx.library.map((t) => {
     const txt = PSTasks.text(t, lang);
-    return `<li><button type="button" class="ps-task-li${t.no === taskUi.no ? ' ps-task-li--on' : ''}" data-no="${t.no}" data-ro-allow aria-current="${t.no === taskUi.no}">
-      <b>${t.no}</b><span title="${esc(txt.title || '')}">${esc(txt.title || T('ps.task.untitled'))}</span>${t.practical ? `<small>${esc(T('ps.sch.practical_n', { n: t.practical }))}</small>` : t.lesson ? `<small>${esc(T('ps.task.lesson_n', { n: t.lesson }))}</small>` : ''}</button></li>`;
+    return `<li class="ps-task-item"><button type="button" class="ps-task-li${t.no === taskUi.no ? ' ps-task-li--on' : ''}" data-no="${t.no}" data-ro-allow aria-current="${t.no === taskUi.no}">
+      <b>${t.no}</b><span title="${esc(txt.title || '')}">${esc(txt.title || T('ps.task.untitled'))}</span>${t.practical ? `<small>${esc(T('ps.sch.practical_n', { n: t.practical }))}</small>` : t.lesson ? `<small>${esc(T('ps.task.lesson_n', { n: t.lesson }))}</small>` : ''}</button>
+      <button type="button" class="md-icon-btn ps-task-dl" data-no="${t.no}" data-ro-allow title="${esc(T('ps.task.pdf_one', { n: t.no }))}" aria-label="${esc(T('ps.task.pdf_one', { n: t.no }))}">${TASK_DL_ICON}</button></li>`;
   }).join('');
   $all('.ps-task-li').forEach((b) => { b.onclick = () => { taskUi.no = Number(b.dataset.no); renderTasks(); }; });
+  $all('.ps-task-dl').forEach((b) => { b.onclick = () => taskIssueLetter(cls, Number(b.dataset.no)); });
+  $('#task-zip-all').onclick = () => taskDownloadAll(cls);
 
   renderTaskEditor(ctx);
   renderTaskDistribution(ctx, cls);
@@ -219,7 +222,7 @@ function taskLetterPayload(ctx, cls, t, signer) {
   const meta = PSTaskSource.META[t.no] || {};
   const own = (pack.tasks || {})[t.no] || {};
   const txt = PSTasks.text(t, lang);
-  const slot = PSTasks.slot(ctx.all, cls.id, t.no);
+  const slot = cls ? PSTasks.slot(ctx.all, cls.id, t.no) : { people: [] };
   const byId = new Map(ctx.students.map((s) => [s.id, s]));
   const locale = (PSDocLang.LOCALES || {})[lang] || 'ru-RU';
   let date = '';
@@ -237,34 +240,88 @@ function taskLetterPayload(ctx, cls, t, signer) {
   };
 }
 
+const TASK_DL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>';
+
+/** Письмо одного задания. Есть участники в выбранном классе — письмо с
+    именами; нет класса или участников — пустое письмо, имена и подпись
+    вписываются от руки (решение Алекса 01.12.2026).
+    → { doc, p, filename, cls, t, who } или { error: ключ перевода }. */
+async function taskBuildLetter(ctx, cls, t) {
+  if (!(await PSPdf.ensure('taskletter'))) return { abort: true };
+  const slot = cls ? PSTasks.slot(ctx.all, cls.id, t.no) : { people: [] };
+  const blank = !slot.people.length;
+  const res = PSTasks.resolve(t, slot, ctx.days);
+  const who = cls ? PSTasks.signerOf(slot, res) : 'me';
+  const signer = await taskSigner(cls, who, ctx.assignment);
+  if (!blank && !signer.name) return { error: who === 'me' ? 'ps.task.letter_no_sender' : 'ps.task.letter_no_teacher' };
+  const p = taskLetterPayload(ctx, cls, t, signer);
+  p.blank = blank;
+  if (!p.situation && !p.description) return { error: 'ps.task.letter_no_text' };
+  const doc = PSTaskLetter.build(p);
+  return { doc, p, filename: PSTaskLetter.filename(p, T('ps.task.letter_file')), text: PSTaskLetter.plainText(p), cls, t, who };
+}
+
+/** Учёт выданного — только письмо с именами (пустое никому не выдано). */
+function taskLetterSnapshot(r) {
+  if (r.p.blank || !r.cls) return;
+  Letters.snapshotFor({
+    templateId: 'ps-task-letter', context: 'school.task.letter',
+    title: T('ps.task.letter_title', { n: r.t.no }), lang: r.p.lang, format: 'text', subject: '',
+    body: r.text,
+    data: { task: r.t.no, classId: r.cls.id, signer: r.who }
+  }, { entity: 'task', id: r.cls.id + ':' + r.t.no, title: (r.p.people || []).join(', ') }, 'print', false);
+}
+
 async function taskIssueLetter(cls, no) {
-  if (!cls) return;
   if (!(await PSPdf.ensure('taskletter'))) return;
   const ctx = await taskContext();
   const t = ctx.library.find((x) => x.no === no);
-  const slot = PSTasks.slot(ctx.all, cls.id, no);
-  if (!t || !slot.people.length) return void Dlg.alert(T('ps.task.letter_no_people'));
-  const res = PSTasks.resolve(t, slot, ctx.days);
-  const who = PSTasks.signerOf(slot, res);
-  const signer = await taskSigner(cls, who, ctx.assignment);
-  if (!signer.name) return void Dlg.alert(T(who === 'me' ? 'ps.task.letter_no_sender' : 'ps.task.letter_no_teacher'));
-  const p = taskLetterPayload(ctx, cls, t, signer);
-  if (!p.situation && !p.description) return void Dlg.alert(T('ps.task.letter_no_text'));
-  let filename;
-  try {
-    const doc = PSTaskLetter.build(p);
-    filename = PSTaskLetter.filename(p, T('ps.task.letter_file'));
-    doc.save(filename);
-  } catch (error) {
+  if (!t) return;
+  let r;
+  try { r = await taskBuildLetter(ctx, cls, t); } catch (error) {
     return void Dlg.alert(T('ps.app.pdf_failed', { error: error.message }));
   }
-  taskStatus(p.fallback ? T('ps.task.letter_fallback', { lang: Students.languageName(p.schoolLang) }) : T('ps.task.letter_done', { file: filename }));
-  Letters.snapshotFor({
-    templateId: 'ps-task-letter', context: 'school.task.letter',
-    title: T('ps.task.letter_title', { n: t.no }), lang: p.lang, format: 'text', subject: '',
-    body: PSTaskLetter.plainText(p),
-    data: { task: t.no, classId: cls.id, signer: who }
-  }, { entity: 'task', id: cls.id + ':' + t.no, title: (p.people || []).join(', ') }, 'print', false);
+  if (r.abort) return;
+  if (r.error) return void Dlg.alert(T(r.error));
+  try { r.doc.save(r.filename); } catch (error) {
+    return void Dlg.alert(T('ps.app.pdf_failed', { error: error.message }));
+  }
+  taskStatus(r.p.fallback ? T('ps.task.letter_fallback', { lang: Students.languageName(r.p.schoolLang) }) : T('ps.task.letter_done', { file: r.filename }));
+  taskLetterSnapshot(r);
+}
+
+/** «Скачать все письма»: ZIP, отдельный PDF на каждое задание
+    (решение Алекса 01.12.2026). Неготовые задания перечисляются заранее. */
+async function taskDownloadAll(cls) {
+  if (!(await PSPdf.ensure('taskletter'))) return;
+  const ctx = await taskContext();
+  const built = [];
+  const problems = [];
+  try {
+    for (const t of ctx.library) {
+      const r = await taskBuildLetter(ctx, cls, t);
+      if (r.abort) return;
+      if (r.error) problems.push(T('ps.task.zip_line', { n: t.no, reason: T(r.error) }));
+      else built.push(r);
+    }
+  } catch (error) {
+    return void Dlg.alert(T('ps.task.zip_failed', { error: error.message }));
+  }
+  if (!built.length) return void Dlg.alert(T('ps.task.zip_none') + (problems.length ? '\n\n' + problems.join('\n') : ''));
+  if (problems.length) {
+    const ok = await Dlg.confirm(T('ps.task.zip_problems', { list: problems.join('\n') }), { okLabel: T('ps.task.zip_ok') });
+    if (!ok) return;
+  }
+  try {
+    const files = built.map((r) => ({ name: PSZip.safeName(r.filename.replace(/\.pdf$/i, '')) + '.pdf', data: new Uint8Array(r.doc.output('arraybuffer')) }));
+    // Имя архива — латиницей (см. dispatch.js: кириллицу в download часть браузеров теряет)
+    PSZip.download(PSZip.build(files), 'pioneer-school-tasks.zip');
+  } catch (error) {
+    return void Dlg.alert(T('ps.task.zip_failed', { error: error.message }));
+  }
+  built.forEach(taskLetterSnapshot);
+  const fb = built.find((r) => r.p.fallback);
+  taskStatus(T('ps.task.zip_done', { n: built.length }) + (fb ? ' ' + T('ps.task.letter_fallback', { lang: Students.languageName(fb.p.schoolLang) }) : ''));
 }
 
 /** «Загрузить официальные тексты» — русские тексты библиотеки заменяются (решение Алекса). */

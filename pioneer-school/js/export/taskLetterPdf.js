@@ -24,6 +24,9 @@ const PSTaskLetter = {
   TITLE_SIZE: 14,
   FOOT_SIZE: 10,
   LINE: 1.15,
+  /* Пустое письмо (01.12.2026): участников и подпись вписывают от руки. */
+  BLANK_LINE: '_'.repeat(42),
+  BLANK_SIGN: '_'.repeat(26),
 
   /* Тот же набор глифов, что в субсете шрифта (см. pdfExport.js
      _sanitizeForFont): символ вне набора jsPDF молча обрезает вместе с
@@ -180,7 +183,7 @@ const PSTaskLetter = {
       [L.situation, p.situation],
       [L.note, p.note],
       [L.description, p.description],
-      [L.participants, (p.people || []).join(', ')],
+      [L.participants, (p.people || []).join(', ') || (p.blank ? this.BLANK_LINE : '')],
     ].filter(([, v], i, all) => i === all.length - 1 || String(v || '').trim());
     rows.forEach(([label, value]) => {
       const blocks = this.blocks(value);
@@ -207,7 +210,7 @@ const PSTaskLetter = {
     para([{ text: this.askText(pack, p.signer) }], { indent: 1 * cm, before: 12, after: 12 });
     room(24 + 2 * lh(S) + 6);
     para([{ text: pack.closing }], { indent: 8.8 * cm, before: 24, after: 6 });
-    para([{ text: (p.signer && p.signer.name) || '' }], { indent: 8.8 * cm });
+    para([{ text: (p.signer && p.signer.name) || (p.blank ? this.BLANK_SIGN : '') }], { indent: 8.8 * cm });
 
     // Низ каждой страницы: код формы — слева, урок — справа
     const pages = doc.getNumberOfPages();
