@@ -9,9 +9,10 @@ let studentsTab = 'overview';
 const ovFilter = {};
 const OV_FILTERS = ['congregation', 'status', 'classId', 'gender', 'language', 'format', 'transport', 'lodging', 'origin'];
 
-// Вкладки раздела «Учащиеся»: «Все пионеры», «Ответы» (бывшая «Регистрация
-// учащихся», вариант B 02.12.2026) и «Таблица» (прежнее «Редактирование»).
-const STUDENTS_TABS = ['overview', 'answers', 'edit'];
+// Вкладки раздела «Учащиеся»: «Все пионеры», «Рассылка» (бывший раздел),
+// «Ответы» (бывшая «Регистрация учащихся», вариант B 02.12.2026) и «Таблица»
+// (прежнее «Редактирование»).
+const STUDENTS_TABS = ['overview', 'dispatch', 'answers', 'edit'];
 
 function setStudentsTab(tab) {
   studentsTab = STUDENTS_TABS.includes(tab) ? tab : 'overview';
@@ -36,6 +37,8 @@ async function showStudentsTab(tab) {
   if (studentsTab === 'overview') {
     const [list, cls, cols] = await Promise.all([Students.list(), DB.list('classes'), Students.getColumns()]);
     renderStudentsOverview(list, cls, cols);
+  } else if (studentsTab === 'dispatch') {
+    await renderDispatch();
   } else if (studentsTab === 'answers') {
     await renderRegistration();
   }
@@ -45,10 +48,12 @@ async function showStudentsTab(tab) {
 function bindStudentsTabs() {
   const tabs = STUDENTS_TABS.map((name) => $('#st-tab-' + name));
   tabs.forEach((btn, i) => {
-    btn.onclick = () => showStudentsTab(STUDENTS_TABS[i]);
+    // Ярлык «Ответы» — все ответы; фильтр по собранию ставит только «Рассылка».
+    btn.onclick = () => { answersFilter = null; showStudentsTab(STUDENTS_TABS[i]); };
     btn.onkeydown = (e) => {
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
       const j = (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+      answersFilter = null;
       showStudentsTab(STUDENTS_TABS[j]);
       tabs[j].focus();
     };
@@ -168,6 +173,7 @@ async function renderStudents() {
   bindStudentsTabs();
   renderStudentsOverview(students, classes, columns);
   renderAnswersCount();
+  if (studentsTab === 'dispatch') await renderDispatch();
   if (studentsTab === 'answers') await renderRegistration();
   $('#ov-export-btn').onclick = () => openExportPicker();
   $('#ov-add-btn').onclick = () => {

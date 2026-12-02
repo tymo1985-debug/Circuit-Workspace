@@ -187,8 +187,8 @@ async function renderRegistration() {
 // Ф2: импорт заполненной PDF-анкеты. Совпадение по фамилии и имени с
 // пионером этой школы — спросить: обновить его карточку или завести нового.
 // Молча не сливаем: однофамильцы и ошибки в имени бывают.
-async function importFilledRegistrationPdf(file) {
-  const status = $('#import-filled-pdf-status');
+// status — куда писать итог: «Ответы» или карточка собрания в «Рассылке».
+async function importFilledRegistrationPdf(file, status = $('#import-filled-pdf-status')) {
   status.textContent = '';
   let parsed;
   try {
@@ -259,8 +259,23 @@ function askImportTarget(name) {
   });
 }
 
-function renderRegistrationsTable(list) {
+// Фильтр «Ответов» по собранию — ставит ссылка «Ответили n из m →» в
+// «Рассылке»: { name, ids } — разобранная анкета по пионеру собрания,
+// неразобранная — по названию собрания в самой анкете.
+let answersFilter = null;
+
+function answersFilterMatch(r) {
+  if (!answersFilter) return true;
+  if (r.convertedToStudentId) return answersFilter.ids.has(r.convertedToStudentId);
+  return String(r.congregation || '').trim().toLowerCase() === answersFilter.name.trim().toLowerCase();
+}
+
+function renderRegistrationsTable(all) {
   const tbody = $('#registrations-table tbody');
+  const list = all.filter(answersFilterMatch);
+  $('#answers-filter').hidden = !answersFilter;
+  $('#answers-filter-label').textContent = answersFilter ? T('ps.reg.filter', { name: answersFilter.name }) : '';
+  $('#answers-filter-clear').onclick = () => { answersFilter = null; renderRegistrationsTable(all); };
   if (!list.length) {
     tbody.innerHTML = `<tr><td colspan="6" class="hint">${T('ps.app.registraciy_poka_net')}</td></tr>`;
     return;

@@ -3,7 +3,9 @@
  * Circuit Workspace — scripts/live-pioneer-answers.mjs
  *
  * Вариант B (02.12.2026): «Регистрация учащихся» — вкладка «Ответы» раздела
- * «Учащиеся» (старая ссылка #registration ведёт туда); настройки анкеты в «Рассылке»; ручной ответ
+ * «Учащиеся» (старая ссылка #registration ведёт туда); «Рассылка» — тоже вкладка
+ * «Учащихся» (#dispatch), карточки собраний «отправлено → все ответили»;
+ * настройки анкеты в «Рассылке»; ручной ответ
  * сразу ложится в карточку (новый — с пометкой «нет в списке филиала»,
  * совпадение — с вопросом); «не разобранная» регистрация переносится
  * только кнопкой; пометка снимается сохранением карточки.
@@ -66,6 +68,8 @@ await page.fill('#reg-cfg-deadline', '2027-02-01');
 await page.click('#save-reg-config-btn');
 await page.waitForTimeout(300);
 ok('срок сохранён', (await page.evaluate(async () => (await Registration.getConfig()).deadline)) === '2027-02-01');
+ok('#dispatch → «Учащиеся › Рассылка»', await page.evaluate(() => location.hash === '#students' && !document.querySelector('#students-dispatch').hidden));
+ok('пункта «Рассылка» в меню нет', !(await page.$('.nav-item[data-route="dispatch"]')));
 ok('отдельного экспорта регистраций нет', !(await page.$('#export-reg-pdf, #export-reg-csv')));
 
 console.log('\n2. Ручной ответ — сразу в карточку');
@@ -122,6 +126,28 @@ await page.click('#pc-save');
 await page.waitForTimeout(500);
 const after = (await students()).find((s) => s.id === petrov.id);
 ok('пометка снята, происхождение сохранено', after && !after.unl && after.origin === 'otherCircuit', JSON.stringify(after));
+
+console.log('\n5. Карточка собрания в «Рассылке»');
+await page.evaluate(async () => {
+  for (const s of await Students.list()) await Students.saveCard(s.id, { values: { congregation: 'Вена' } }, { source: 'test' });
+  await Students.save({ id: DB.uid(), classId: null, values: { lastName: 'Шмидт', firstName: 'Анна', congregation: 'Вена' }, origin: 'branchList', status: 'invited', textbookLanguages: ['ru'] });
+});
+await go('dashboard'); await go('dispatch');
+await page.waitForSelector('.ps-dispatch-card');
+ok('сводка: 1 собрание', (await page.textContent('#dispatch-stats')).includes('1'));
+await page.click('.ps-dispatch-card .dispatch-pick');
+await page.waitForSelector('#dispatch-mark');
+await page.fill('#dispatch-sent-date', '2026-11-01');
+await page.click('#dispatch-mark');
+await page.waitForTimeout(500);
+const cardText = await page.textContent('.ps-dispatch-card');
+ok('после отметки — «ждём ответы» и «Молчат: Шмидт»', /ждём ответы|просрочено/.test(cardText) && /Молчат:.*Шмидт/.test(cardText), cardText);
+ok('кнопка «Загрузить ответ» в карточке', !!(await page.$('.ps-dispatch-card .dispatch-upload')));
+await page.click('.ps-dispatch-card .dispatch-answers');
+await page.waitForTimeout(400);
+ok('«Ответили n из m →» открывает «Ответы» с фильтром', await page.evaluate(() => !document.querySelector('#students-answers').hidden && !document.querySelector('#answers-filter').hidden && /Вена/.test(document.querySelector('#answers-filter-label').textContent)));
+await page.click('#st-tab-answers'); await page.waitForTimeout(300);
+ok('ярлык «Ответы» снимает фильтр', await page.$eval('#answers-filter', (e) => e.hidden));
 
 ok('без ошибок страницы', !errors.length, errors.join(' | '));
 await browser.close();

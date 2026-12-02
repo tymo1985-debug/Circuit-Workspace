@@ -53,7 +53,6 @@
       <button data-i18n="ps.ui.naznachenie" class="nav-item" data-route="assignment">Назначение</button>
       <button data-i18n="ps.ui.zamestiteli" class="nav-item" data-route="substitutes">Заместители</button>
       <button data-i18n="ps.ui.uchaschiesya" class="nav-item" data-route="students">Учащиеся</button>
-      <button data-i18n="ps.dispatch.title" class="nav-item" data-route="dispatch">Рассылка</button>
       <button data-i18n="ps.cls.title" class="nav-item" data-route="textbooks">Классы и учебники</button>
 
       <div data-i18n="ps.ui.vo_vremya_shkoly" class="nav-group-label">Во время школы</div>
@@ -173,6 +172,7 @@
            прежние панели во вкладке «Редактирование». -->
       <div class="ps-tabs" role="tablist" aria-label="Учащиеся" data-i18n-aria-label="ps.ui.uchaschiesya">
         <button type="button" role="tab" class="ps-tab" id="st-tab-overview" aria-controls="students-overview" aria-selected="true" data-ro-allow data-i18n="ps.ov.tab_all">Все пионеры</button>
+        <button type="button" role="tab" class="ps-tab" id="st-tab-dispatch" aria-controls="students-dispatch" aria-selected="false" tabindex="-1" data-ro-allow data-i18n="ps.dispatch.title">Рассылка</button>
         <button type="button" role="tab" class="ps-tab" id="st-tab-answers" aria-controls="students-answers" aria-selected="false" tabindex="-1" data-ro-allow><span data-i18n="ps.st.tab_answers">Ответы</span><span class="ps-tab-count" id="st-answers-count"></span></button>
         <button type="button" role="tab" class="ps-tab" id="st-tab-edit" aria-controls="students-edit" aria-selected="false" tabindex="-1" data-ro-allow data-i18n="ps.ov.tab_edit">Таблица</button>
       </div>
@@ -198,6 +198,48 @@
         </div>
       </div>
 
+      <!-- «Рассылка» (02.12.2026): бывший отдельный раздел — теперь вкладка
+           «Учащихся». Карточка собрания — путь «отправлено → все ответили».
+           Логика — js/app/dispatch.js, данные — Dispatch. -->
+      <div id="students-dispatch" role="tabpanel" aria-labelledby="st-tab-dispatch" hidden>
+        <p data-i18n="ps.dispatch.sub" class="hint">Пакет каждому собранию: письмо старейшинам со списком, приглашение и формуляр каждому пионеру</p>
+      <!-- Настройки анкеты — здесь с 02.12.2026 (вариант B): анкета уходит
+           в пакете рассылки, её срок — срок ответа собраний. Ids прежние. -->
+      <details class="panel" id="dispatch-form-settings">
+        <summary style="cursor:pointer;font-family:var(--md-font-family);font-size:16px;font-weight:600;" data-i18n="ps.ui.nastroyki_ankety_dlya_etoy">Настройки анкеты для этой школы</summary>
+          <p data-i18n="ps.ui.zadayte_parametry_odin_raz" class="hint">Задайте параметры один раз и нажмите «Сгенерировать PDF-анкету». Шаблон анкеты при этом не меняется: для следующей школы достаточно поправить эти поля и сгенерировать заново.</p>
+          <div class="form-grid">
+            <label><span data-i18n="ps.ui.srok_sdachi_formulyara">Срок сдачи формуляра</span><input type="date" id="reg-cfg-deadline"></label>
+            <label><span data-i18n="ps.ui.email_dlya_otpravki">Email для отправки</span><input type="text" id="reg-cfg-email" placeholder="school@example.org"></label>
+            <label><span data-i18n="ps.ui.telefon">Телефон</span><input type="text" id="reg-cfg-phone" placeholder="+000 00 000 00 00"></label>
+            <label><span data-i18n="ps.ui.whatsapp_esli_otlichaetsya">WhatsApp (если отличается)</span><input type="text" id="reg-cfg-whatsapp" placeholder="+000 00 000 00 00"></label>
+            <label><span data-i18n="ps.ui.nazvanie_mesto_shkoly_zagolovok">Название/место школы (заголовок анкеты)</span><input type="text" id="reg-cfg-title"></label>
+            <!-- Язык ДОКУМЕНТА: анкеты, бланка, писем. Не связан с языком
+                 интерфейса в шапке — секретарь может работать по-русски и
+                 рассылать польские анкеты. -->
+            <label><span data-i18n="ps.ui.document_language">Язык анкеты и бланков</span><select id="doc-language"></select></label>
+          </div>
+          <p class="hint" id="doc-language-hint"></p>
+          <label><span data-i18n="ps.ui.dopolnitelnyy_tekst_ili_instrukcii">Дополнительный текст или инструкции (необязательно)</span><textarea id="reg-cfg-extra" rows="3" placeholder="Например: занятия начинаются в 9:00, обед организован на месте." data-i18n-placeholder="ps.ph.naprimer_zanyatiya_nachinayutsya_v"></textarea>
+          </label>
+          <div class="btn-row">
+            <button data-i18n="ps.ui.sohranit_nastroyki" class="md-btn md-btn-filled" id="save-reg-config-btn">Сохранить настройки</button>
+            <button data-i18n="ps.ui.sgenerirovat_pdf_anketu" class="md-btn md-btn-filled" id="generate-interactive-pdf-btn">Сгенерировать PDF-анкету</button>
+        </div>
+          <p class="hint" id="pdf-form-status"></p>
+      </details>
+      <div class="ps-dispatch-actions">
+        <button data-i18n="ps.dispatch.remind_overdue" class="md-btn md-btn-outlined" id="dispatch-remind-all">Напомнить просроченным</button>
+        <button data-i18n="ps.dispatch.zip_all" class="md-btn md-btn-filled" id="dispatch-zip-all">Скачать все пакеты</button>
+      </div>
+      <div class="ps-dispatch-stats" id="dispatch-stats"></div>
+      <p class="hint" id="dispatch-import-status" role="status"></p>
+      <p class="hint" id="dispatch-hint"></p>
+      <div class="ps-dispatch">
+        <div class="panel ps-dispatch__list" id="dispatch-table"></div>
+        <div class="panel ps-dispatch__detail" id="dispatch-detail"></div>
+      </div>
+      </div>
       <!-- «Ответы» (вариант B, 02.12.2026): бывший раздел «Регистрация
            учащихся». Ответ сразу ложится в карточку; список — исходные анкеты
            и «не разобрано». Логика — js/app/registration.js. -->
@@ -252,6 +294,8 @@
 
       <div class="panel">
         <h3 data-i18n="ps.ui.spisok_registraciy">Список регистраций</h3>
+        <p class="ps-answers-filter" id="answers-filter" hidden><span id="answers-filter-label"></span>
+          <button type="button" class="md-btn md-btn-text" id="answers-filter-clear" data-ro-allow data-i18n="ps.reg.filter_clear">Показать все</button></p>
         <!-- .md-table-wrap + .md-table--cards — общий компонент из
              shared/style.css, раздел 5.6. До 28.08.2026 у этой таблицы не было
              обёртки вовсе: шесть колонок с контактами и транспортом просто
@@ -321,46 +365,6 @@
     </section>
 
     <!-- Ф3 «Рассылка» (14.11.2026): пакет собранию, сроки, напоминания. -->
-    <section id="route-dispatch" class="route hidden">
-      <header class="route-header">
-        <h1 data-i18n="ps.dispatch.title">Рассылка</h1>
-        <p data-i18n="ps.dispatch.sub" class="route-sub">Пакет каждому собранию: письмо старейшинам со списком, приглашение и формуляр каждому пионеру</p>
-      </header>
-      <!-- Настройки анкеты — здесь с 02.12.2026 (вариант B): анкета уходит
-           в пакете рассылки, её срок — срок ответа собраний. Ids прежние. -->
-      <details class="panel" id="dispatch-form-settings">
-        <summary style="cursor:pointer;font-family:var(--md-font-family);font-size:16px;font-weight:600;" data-i18n="ps.ui.nastroyki_ankety_dlya_etoy">Настройки анкеты для этой школы</summary>
-          <p data-i18n="ps.ui.zadayte_parametry_odin_raz" class="hint">Задайте параметры один раз и нажмите «Сгенерировать PDF-анкету». Шаблон анкеты при этом не меняется: для следующей школы достаточно поправить эти поля и сгенерировать заново.</p>
-          <div class="form-grid">
-            <label><span data-i18n="ps.ui.srok_sdachi_formulyara">Срок сдачи формуляра</span><input type="date" id="reg-cfg-deadline"></label>
-            <label><span data-i18n="ps.ui.email_dlya_otpravki">Email для отправки</span><input type="text" id="reg-cfg-email" placeholder="school@example.org"></label>
-            <label><span data-i18n="ps.ui.telefon">Телефон</span><input type="text" id="reg-cfg-phone" placeholder="+000 00 000 00 00"></label>
-            <label><span data-i18n="ps.ui.whatsapp_esli_otlichaetsya">WhatsApp (если отличается)</span><input type="text" id="reg-cfg-whatsapp" placeholder="+000 00 000 00 00"></label>
-            <label><span data-i18n="ps.ui.nazvanie_mesto_shkoly_zagolovok">Название/место школы (заголовок анкеты)</span><input type="text" id="reg-cfg-title"></label>
-            <!-- Язык ДОКУМЕНТА: анкеты, бланка, писем. Не связан с языком
-                 интерфейса в шапке — секретарь может работать по-русски и
-                 рассылать польские анкеты. -->
-            <label><span data-i18n="ps.ui.document_language">Язык анкеты и бланков</span><select id="doc-language"></select></label>
-          </div>
-          <p class="hint" id="doc-language-hint"></p>
-          <label><span data-i18n="ps.ui.dopolnitelnyy_tekst_ili_instrukcii">Дополнительный текст или инструкции (необязательно)</span><textarea id="reg-cfg-extra" rows="3" placeholder="Например: занятия начинаются в 9:00, обед организован на месте." data-i18n-placeholder="ps.ph.naprimer_zanyatiya_nachinayutsya_v"></textarea>
-          </label>
-          <div class="btn-row">
-            <button data-i18n="ps.ui.sohranit_nastroyki" class="md-btn md-btn-filled" id="save-reg-config-btn">Сохранить настройки</button>
-            <button data-i18n="ps.ui.sgenerirovat_pdf_anketu" class="md-btn md-btn-filled" id="generate-interactive-pdf-btn">Сгенерировать PDF-анкету</button>
-        </div>
-          <p class="hint" id="pdf-form-status"></p>
-      </details>
-      <div class="ps-dispatch-actions">
-        <button data-i18n="ps.dispatch.remind_overdue" class="md-btn md-btn-outlined" id="dispatch-remind-all">Напомнить просроченным</button>
-        <button data-i18n="ps.dispatch.zip_all" class="md-btn md-btn-filled" id="dispatch-zip-all">Скачать все пакеты</button>
-      </div>
-      <p class="hint" id="dispatch-hint"></p>
-      <div class="ps-dispatch">
-        <div class="panel ps-dispatch__list" id="dispatch-table"></div>
-        <div class="panel ps-dispatch__detail" id="dispatch-detail"></div>
-      </div>
-    </section>
 
     <!-- Ф5 «Классы и учебники» (15.11.2026), доска «Classes». Раздел сохранил
          id «textbooks» (адрес #textbooks в закладках и копиях). -->

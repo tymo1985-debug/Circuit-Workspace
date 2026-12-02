@@ -596,11 +596,28 @@ label.ps-inline { flex-direction: row; font-size: 14px; color: var(--md-on-surfa
 .ps-dispatch__list { flex: 1 1 720px; min-width: 0; }
 .ps-dispatch__detail { flex: 1 1 300px; min-width: 0; }
 .ps-dispatch__detail input[type="date"] { max-width: 240px; }
-.ps-dispatch__scroll { overflow-x: auto; }
-.ps-dispatch-table { min-width: 640px; }
-@media (max-width: 600px) { .ps-dispatch-table { min-width: 0; } }
-.ps-dispatch-table tr.ps-dispatch-row--sel td { background: var(--md-secondary-container); }
-.ps-dispatch-table .dispatch-pick { text-align: left; padding-inline: 8px; }
+/* Карточки собраний (02.12.2026): путь «отправлено → все ответили». */
+.ps-dispatch-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 12px; }
+.ps-dispatch-stat { background: var(--md-surface-container); border-radius: var(--md-radius-md, 12px); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.ps-dispatch-stat span { font-size: 12px; color: var(--md-on-surface-variant); }
+.ps-dispatch-stat strong { font-size: 20px; font-weight: 600; }
+.ps-dispatch-stat--bad strong { color: var(--status-critical); }
+.ps-dispatch-cards { display: flex; flex-direction: column; gap: 8px; }
+.ps-dispatch-card { border: 1px solid var(--md-outline-variant); border-radius: var(--md-radius-md, 12px); padding: 10px 14px; background: var(--md-surface); }
+.ps-dispatch-card--bad { border-color: var(--status-critical); }
+.ps-dispatch-card--sel { background: var(--md-secondary-container); }
+.ps-dispatch-card__head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ps-dispatch-card__name { font-weight: 600; text-align: left; padding-inline: 0; }
+.ps-dispatch-card .hint { margin: 2px 0 6px; }
+.ps-dispatch-card__bar { height: 6px; border-radius: 3px; background: var(--md-surface-container-high, var(--md-outline-variant)); margin: 4px 0 6px; overflow: hidden; }
+.ps-dispatch-card__bar span { display: block; height: 100%; background: var(--status-normal); }
+.ps-dispatch-card--ok .ps-dispatch-card__bar span { background: var(--status-success); }
+.ps-dispatch-card--warn .ps-dispatch-card__bar span { background: var(--status-important); }
+.ps-dispatch-card--bad .ps-dispatch-card__bar span { background: var(--status-critical); }
+.ps-dispatch-card__foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.ps-dispatch-card__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ps-dispatch-chip--idle { background: var(--status-normal-bg); color: var(--status-normal); }
+.ps-answers-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; font-weight: 600; }
 .ps-dispatch-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .ps-dispatch-actions--end { align-items: flex-end; }
 .ps-dispatch__docs { margin: 8px 0 12px; padding-left: 20px; }

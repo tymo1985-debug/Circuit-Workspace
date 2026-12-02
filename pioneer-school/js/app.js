@@ -30,7 +30,7 @@ function esc(value) {
 }
 
 const ROUTES = ['dashboard', 'anketa', 'assignment', 'substitutes', 'students',
-  'dispatch', 'textbooks', 'tasks', 'schedule', 'afterschool', 'signlanguage', 'backup',
+  'textbooks', 'tasks', 'schedule', 'afterschool', 'signlanguage', 'backup',
   'docsarchive'];
 const DEFAULT_ROUTE = 'dashboard';
 
@@ -38,6 +38,8 @@ function showRoute(route) {
   // «Регистрация учащихся» с 02.12.2026 — вкладка «Ответы» раздела
   // «Учащиеся» (вариант B); старые ссылки #registration ведут туда.
   if (route === 'registration') { studentsTab = 'answers'; route = 'students'; }
+  // «Рассылка» с 02.12.2026 — тоже вкладка «Учащихся» (#dispatch, этап «Обзора»).
+  if (route === 'dispatch') { studentsTab = 'dispatch'; route = 'students'; }
   // Неизвестный маршрут (устаревшая ссылка, чужой #hash, опечатка) раньше
   // прятал все экраны и не показывал ни одного — пользователь видел пустую
   // страницу без объяснения. Теперь неизвестное имя откатывается на дашборд.
@@ -118,7 +120,6 @@ async function renderRouteInner(route) {
     case 'assignment': return renderAssignment();
     case 'substitutes': return renderSubstitutes();
     case 'students': return renderStudents();
-    case 'dispatch': return renderDispatch();
     case 'textbooks': return renderTextbooks();
     case 'tasks': return renderTasks();
     case 'schedule': return renderSchedule();

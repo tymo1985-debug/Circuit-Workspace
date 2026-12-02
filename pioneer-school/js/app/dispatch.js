@@ -1,4 +1,4 @@
-// app/dispatch.js — Рассылка писем старейшинам.
+// app/dispatch.js — Рассылка писем старейшинам (вкладка «Учащиеся › Рассылка» с 02.12.2026).
 // Классический сценарий: общая глобальная область с js/app.js и соседями (js/app/*.js); порядок — index.html.
 
 // ---------- РАССЫЛКА (Ф3) ----------
@@ -19,13 +19,6 @@ function dispatchContact(group) {
   const rec = group.record;
   if (!rec) return '';
   return [rec.contactName, rec.contactPhone, rec.contactEmail].filter(Boolean).join(' · ');
-}
-
-function dispatchAnswersChip(group) {
-  const count = `${group.responded} / ${group.total}`;
-  if (group.overdue) return `<span class="ps-dispatch-chip ps-dispatch-chip--bad">${esc(T('ps.dispatch.overdue_chip', { n: count }))}</span>`;
-  const mod = group.complete ? 'ok' : (group.sent ? 'warn' : 'idle');
-  return `<span class="ps-dispatch-chip ps-dispatch-chip--${mod}">${esc(count)}</span>`;
 }
 
 // Настройки анкеты (срок, контакты, язык документа, заголовок) — здесь с
@@ -104,6 +97,54 @@ async function bindFormSettings() {
   $('#dispatch-form-settings').open = !cfg.deadline;
 }
 
+// Карточка собрания: путь «не отправлено → ждём → (просрочено) → все
+// ответили» — то, что раньше было строкой таблицы + чипом «n / m».
+function dispatchStage(g) {
+  if (g.overdue) return { mod: 'bad', label: T('ps.dispatch.st_overdue') };
+  if (!g.invitees.length && !g.sent && !g.responded) return { mod: 'idle', label: T('ps.dispatch.st_empty') };
+  if (g.complete) return { mod: 'ok', label: T('ps.dispatch.st_done') };
+  if (g.sent) return { mod: 'warn', label: T('ps.dispatch.st_wait') };
+  return { mod: 'idle', label: T('ps.dispatch.st_idle') };
+}
+
+function dispatchCard(g) {
+  const stage = dispatchStage(g);
+  const pct = g.total ? Math.round(g.responded / g.total * 100) : 0;
+  const silent = g.sent && !g.complete ? Dispatch.pending(g).map((s) => Students.fullName(s)) : [];
+  const key = esc(g.key);
+  return `<article class="ps-dispatch-card ps-dispatch-card--${stage.mod}${g.key === dispatchSelected ? ' ps-dispatch-card--sel' : ''}">
+    <div class="ps-dispatch-card__head">
+      <button type="button" class="md-btn md-btn-text dispatch-pick ps-dispatch-card__name" data-ro-allow data-key="${key}" aria-pressed="${g.key === dispatchSelected}">${esc(g.name)}</button>
+      <span class="ps-dispatch-chip ps-dispatch-chip--${stage.mod}">${esc(stage.label)}</span>
+    </div>
+    <p class="hint">${esc(g.sent
+      ? T('ps.dispatch.sent_line', { sent: dispatchDate(g.entry.sentAt), deadline: dispatchDate(g.deadline) })
+      : T('ps.dispatch.idle_line', { n: g.invitees.length }))}${g.record ? '' : ` · <span class="ps-reason">${esc(T('ps.dispatch.no_contact'))}</span>`}</p>
+    ${g.sent || g.responded ? `<div class="ps-dispatch-card__bar" role="progressbar" aria-valuemin="0" aria-valuemax="${g.total}" aria-valuenow="${g.responded}"><span style="width:${pct}%"></span></div>` : ''}
+    ${silent.length ? `<p class="hint ps-dispatch-card__silent">${esc(T('ps.dispatch.silent', { names: silent.join(', ') }))}</p>` : ''}
+    <div class="ps-dispatch-card__foot">
+      ${g.sent || g.responded ? `<button type="button" class="md-btn md-btn-text dispatch-answers" data-ro-allow data-key="${key}">${esc(T('ps.dispatch.answered', { a: g.responded, b: g.total }))}</button>` : '<span></span>'}
+      <span class="ps-dispatch-card__actions">
+        ${g.overdue ? `<button type="button" class="md-btn md-btn-outlined dispatch-card-remind" data-key="${key}">${esc(T('ps.dispatch.remind'))}</button>` : ''}
+        ${g.sent && !g.complete ? `<button type="button" class="md-btn md-btn-outlined dispatch-upload" data-key="${key}">${esc(T('ps.dispatch.upload'))}</button>` : ''}
+        <button type="button" class="md-btn md-btn-tonal dispatch-pick" data-ro-allow data-key="${key}">${esc(T('ps.dispatch.open'))}</button>
+      </span>
+    </div>
+  </article>`;
+}
+
+function renderDispatchStats(groups) {
+  const sum = (f) => groups.reduce((n, g) => n + f(g), 0);
+  const tiles = groups.length ? [
+    [T('ps.dispatch.stat_congs'), String(groups.length), ''],
+    [T('ps.dispatch.stat_sent'), T('ps.dispatch.of', { a: sum((g) => g.sent ? 1 : 0), b: groups.length }), ''],
+    [T('ps.dispatch.stat_answered'), T('ps.dispatch.of', { a: sum((g) => g.responded), b: sum((g) => g.total) }), ''],
+    [T('ps.dispatch.stat_overdue'), String(sum((g) => g.overdue ? 1 : 0)), sum((g) => g.overdue ? 1 : 0) ? ' ps-dispatch-stat--bad' : '']
+  ] : [];
+  $('#dispatch-stats').innerHTML = tiles.map(([label, value, mod]) =>
+    `<div class="ps-dispatch-stat${mod}"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('');
+}
+
 async function renderDispatch() {
   await bindFormSettings();
   const [students, state, config] = await Promise.all([Students.list(), Dispatch.getState(), Registration.getConfig()]);
@@ -116,6 +157,7 @@ async function renderDispatch() {
   $('#dispatch-remind-all').disabled = !groups.some((g) => g.overdue);
   $('#dispatch-remind-all').onclick = () => openDispatchReminder(groups.filter((g) => g.overdue));
 
+  renderDispatchStats(groups);
   if (!groups.length) {
     $('#dispatch-table').innerHTML = `<p class="hint">${esc(T('ps.dispatch.empty'))}</p>`;
     $('#dispatch-detail').innerHTML = '';
@@ -125,23 +167,31 @@ async function renderDispatch() {
   $('#dispatch-detail').hidden = false;
   if (!groups.some((g) => g.key === dispatchSelected)) dispatchSelected = groups[0].key;
 
-  $('#dispatch-table').innerHTML = `<div class="ps-dispatch__scroll"><table class="md-table md-table--cards ps-dispatch-table">
-    <thead><tr>
-      <th>${esc(T('ps.dispatch.col_cong'))}</th><th>${esc(T('ps.dispatch.col_count'))}</th>
-      <th>${esc(T('ps.dispatch.col_contact'))}</th><th>${esc(T('ps.dispatch.col_sent'))}</th>
-      <th>${esc(T('ps.dispatch.col_deadline'))}</th><th>${esc(T('ps.dispatch.col_answers'))}</th>
-    </tr></thead>
-    <tbody>${groups.map((g) => `<tr class="${g.key === dispatchSelected ? 'ps-dispatch-row--sel' : ''}">
-      <td data-label="${esc(T('ps.dispatch.col_cong'))}"><button type="button" class="md-btn md-btn-text dispatch-pick" data-ro-allow data-key="${esc(g.key)}" aria-pressed="${g.key === dispatchSelected}">${esc(g.name)}</button></td>
-      <td data-label="${esc(T('ps.dispatch.col_count'))}">${g.invitees.length}</td>
-      <td data-label="${esc(T('ps.dispatch.col_contact'))}">${g.record ? esc(dispatchContact(g) || '—') : `<span class="ps-reason">${esc(T('ps.dispatch.no_contact'))}</span>`}</td>
-      <td data-label="${esc(T('ps.dispatch.col_sent'))}">${esc(dispatchDate(g.entry.sentAt))}</td>
-      <td data-label="${esc(T('ps.dispatch.col_deadline'))}">${esc(dispatchDate(g.deadline))}</td>
-      <td data-label="${esc(T('ps.dispatch.col_answers'))}">${dispatchAnswersChip(g)}</td>
-    </tr>`).join('')}</tbody></table></div>`;
+  $('#dispatch-table').innerHTML = `<div class="ps-dispatch-cards">${groups.map(dispatchCard).join('')}</div>`;
 
   $all('.dispatch-pick').forEach((btn) => {
     btn.onclick = () => { dispatchSelected = btn.dataset.key; renderDispatch(); };
+  });
+  const byKey = (btn) => groups.find((g) => g.key === btn.dataset.key);
+  $all('.dispatch-answers').forEach((btn) => {
+    btn.onclick = () => {
+      const g = byKey(btn);
+      answersFilter = { name: g.name, ids: new Set(g.members.map((m) => m.id)) };
+      showStudentsTab('answers');
+    };
+  });
+  $all('.dispatch-card-remind').forEach((btn) => { btn.onclick = () => openDispatchReminder([byKey(btn)]); });
+  $all('.dispatch-upload').forEach((btn) => {
+    btn.onclick = () => {
+      const input = $('#import-filled-pdf-input');
+      input.onchange = async (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (file) await importFilledRegistrationPdf(file, $('#dispatch-import-status'));
+        if (studentsTab === 'dispatch') renderDispatch();
+      };
+      input.click();
+    };
   });
 
   renderDispatchDetail(groups.find((g) => g.key === dispatchSelected), config);
@@ -206,7 +256,7 @@ function renderDispatchDetail(group, config) {
     };
   }
   if ($('#dispatch-remind')) $('#dispatch-remind').onclick = () => openDispatchReminder([group]);
-  applyReadOnly('dispatch');
+  applyReadOnly('students');
 }
 
 async function downloadDispatchZip(groups, all) {
