@@ -4,6 +4,7 @@ import { applyLinkSeries, createNew, createSeries, openCongressSettings, openNew
 import { collectList, collectProfiles, openList, openProfiles, renderListPreview, saveList, saveProfiles, toggleTextView } from "./directories.js";
 import { bindListView, collectIntoList } from "./dir-list.js";
 import { registerCombos } from "./combo.js";
+import { saveSpeakerCard } from "./speaker-card.js";
 import { $, $$, dialog } from "./dom.js";
 import { init as initI18n, t } from "./i18n.js";
 import { allLetters, copyComposerText, openLetter, openLettersMode, printLetter, renderLetters, saveComposerToArchive, toggleComposerEdit, openDocsArchive } from "./letters.js";
@@ -102,6 +103,7 @@ $("#dlTabs").onclick=e=>{
 };
 bindListView();
 registerCombos();
+$("#saveSpeakerCardBtn").onclick=saveSpeakerCard;
 $("#typesBtn").onclick=()=>openList("types");
 $("#saveProfilesBtn").onclick=saveProfiles;
 $("#collectProfilesBtn").onclick=collectProfiles;

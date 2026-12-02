@@ -31,7 +31,7 @@ const MUTATING_IDS = [
   'directoryBtn', 'matchDirectoryBtn', 'speakersBtn', 'typesBtn',
   'saveListBtn', 'clearListBtn', 'sortListBtn', 'collectListBtn',
   'collectProfilesBtn', 'saveProfilesBtn', 'lsApplyBtn',
-  'dlAddBtn', 'dlCollectBtn', 'dlUndoBtn',
+  'dlAddBtn', 'dlCollectBtn', 'dlUndoBtn', 'saveSpeakerCardBtn',
   // Настройки конгресса и писем (пишут в store.st.settings)
   'saveCongressSettingsBtn', 'congressSettingsBtn', 'letterSettingsBtn',
   'resetLetterBtn', 'composerSaveBtn', 'composerEditBtn',
@@ -84,6 +84,7 @@ const MUTATING_FIELD_SELECTORS = [
   '#newCongressDialog input', '#newCongressDialog select',
   '#newSeriesDialog input', '#newSeriesDialog select',
   '#listDialog input', '#listDialog textarea',
+  '#speakerCardDialog input', '#speakerCardDialog textarea',
   '#speakerProfilesDialog input', '#speakerProfilesDialog select', '#speakerProfilesDialog textarea',
   '#linkSeriesDialog input', '#linkSeriesDialog select',
 ];

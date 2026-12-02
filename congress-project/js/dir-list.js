@@ -17,6 +17,7 @@ import { esc } from "./utils.js";
 import { S, save, store } from "./state.js";
 import { render, renderLists, directoryCongregations } from "./render.js";
 import { applyDegradedUI } from "./degraded.js";
+import { openSpeakerCard } from "./speaker-card.js";
 import { addValues, buildRows, hasProfile, matchesQuery, normValue, removeValue, renameValue } from "./dir-logic.js";
 
 const view = { filter: "all", q: "", editing: null, undo: null, rows: [] };
@@ -116,7 +117,8 @@ function rowHTML(r, i) {
   if (r.kind !== "shared") acts += btn("rename", i, "edit", "cong.dl.rename");
   if (r.kind === "program") acts += btn("add", i, "plus", "cong.dl.add_to_list");
   if (r.kind === "list" && !r.shared) acts += btn("delete", i, "trash", "cong.dl.delete");
-  return `<div class="dl-row" role="listitem"><span class="dl-val">${esc(r.value)}</span>${tagsHTML(r)}<span class="dl-meta">${usageText(r)}</span><span class="dl-acts">${acts}</span></div>`;
+  let val = mode() === "speakers" ? `<button type="button" class="dl-val dl-val--link" data-act="card" data-i="${i}" title="${esc(t("cong.sc.open"))}">${esc(r.value)}</button>` : `<span class="dl-val">${esc(r.value)}</span>`;
+  return `<div class="dl-row" role="listitem">${val}${tagsHTML(r)}<span class="dl-meta">${usageText(r)}</span><span class="dl-acts">${acts}</span></div>`;
 }
 
 export function renderListView() {
@@ -215,7 +217,9 @@ export function bindListView() {
     let r = view.rows[+b.dataset.i];
     if (!r) return;
     let act = b.dataset.act;
-    if (act === "rename") {
+    if (act === "card") {
+      openSpeakerCard(r.value);
+    } else if (act === "rename") {
       view.editing = +b.dataset.i;
       renderListView();
     } else if (act === "cancel") {

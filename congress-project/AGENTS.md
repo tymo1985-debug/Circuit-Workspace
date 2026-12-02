@@ -50,3 +50,6 @@
   источники в `js/combo.js` поверх общего `shared/combobox.js` (`CWCombobox`,
   делегирование на document, список вставляется в открытый `<dialog>`).
   Выбор порождает `input` + `change`. Прогон — `scripts/live-congress-combo.mjs`.
+- **Карточка докладчика (4.59.0):** `js/speaker-card.js`, `#speakerCardDialog` —
+  контакты (`speakerProfiles`) + история заданий; открывается из списка
+  докладчиков (`data-act="card"`). Прогон — `scripts/live-congress-speaker-card.mjs`.
