@@ -143,17 +143,6 @@ const PdfExport = {
   },
 
   // ——— Формуляр регистрации (register.html) ———
-  // Подписи вариантов берём из схемы анкеты: она уже на языке ДОКУМЕНТА и
-  // является единственным источником. Раньше здесь лежала третья копия тех же
-  // справочников (Registration.*_LABELS плюс локальный запасной вариант),
-  // и жила она языком интерфейса — то есть польская анкета получала русские
-  // «Да/Нет», даже когда всё остальное было переведено.
-  _optLabel(fieldKey, value) {
-    const S = window.RegistrationSchema;
-    if (!S || value === undefined || value === null || value === '') return '';
-    return S.labelForValue(fieldKey, value) || '';
-  },
-
   // Дата в языке документа: у польского и немецкого формуляра русское
   // «12 марта 2026 г.» выглядело бы опечаткой.
   _formatDocDate(value) {
@@ -183,25 +172,6 @@ const PdfExport = {
     ];
     const doc = await this.buildDocument(D('doc.ps.order.title'), lines);
     doc.save('textbook-order.pdf');
-  },
-
-  async downloadRegistrations(registrations) {
-    const S = window.RegistrationSchema;
-    const lines = registrations.map((r) => {
-      const attending = this._optLabel('attending', r.attending) || '—';
-      const reason = r.attending === 'no' && r.attendReason ? ` (${D('doc.ps.regs.reason')}: ${r.attendReason})` : '';
-      const lang = (S ? S.languageLabels(r).join(', ') : '') || '—';
-      const formats = (r.format || []).map((f) => this._optLabel('format', f) || f).join(', ');
-      const cong = r.congregation ? ` (${r.congregation})` : '';
-      const wa = r.phoneWhatsapp === 'yes' ? ` (${D('doc.ps.pdf.contact.whatsapp')})` : '';
-      return `${r.lastName} ${r.firstName}${cong} — ${D('doc.ps.regs.phone')}: ${r.phone || '—'}${wa} — ${D('doc.ps.regs.email')}: ${r.email || '—'} — ` +
-        `${D('doc.ps.regs.attending')}: ${attending}${reason} — ${D('doc.ps.regs.car')}: ${this._optLabel('transport', r.transport) || '—'} — ` +
-        `${D('doc.ps.regs.lodging')}: ${this._optLabel('lodging', r.lodging) || '—'} — ${D('doc.ps.regs.language')}: ${lang}` +
-        `${formats ? ' — ' + D('doc.ps.regs.format') + ': ' + formats : ''}` +
-        `${r.specialNeeds ? ' — ' + D('doc.ps.field.specialNeeds') + ': ' + r.specialNeeds : ''}`;
-    });
-    const doc = await this.buildDocument(D('doc.ps.regs.title'), lines);
-    doc.save('registrations.pdf');
   },
 
   // ---------- Печатный бланк регистрации (для рассылки пионерам) ----------

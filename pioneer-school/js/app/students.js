@@ -9,37 +9,48 @@ let studentsTab = 'overview';
 const ovFilter = {};
 const OV_FILTERS = ['congregation', 'status', 'classId', 'gender', 'language', 'format', 'transport', 'lodging', 'origin'];
 
+// Вкладки раздела «Учащиеся»: «Все пионеры», «Ответы» (бывшая «Регистрация
+// учащихся», вариант B 02.12.2026) и «Таблица» (прежнее «Редактирование»).
+const STUDENTS_TABS = ['overview', 'answers', 'edit'];
+
 function setStudentsTab(tab) {
-  studentsTab = tab === 'edit' ? 'edit' : 'overview';
-  const edit = studentsTab === 'edit';
-  $('#students-overview').hidden = edit;
-  $('#students-edit').hidden = !edit;
-  [['#st-tab-overview', !edit], ['#st-tab-edit', edit]].forEach(([sel, on]) => {
-    const btn = $(sel);
-    btn.setAttribute('aria-selected', on ? 'true' : 'false');
-    btn.tabIndex = on ? 0 : -1;
+  studentsTab = STUDENTS_TABS.includes(tab) ? tab : 'overview';
+  STUDENTS_TABS.forEach((name) => {
+    $('#students-' + name).hidden = name !== studentsTab;
+    const btn = $('#st-tab-' + name);
+    btn.setAttribute('aria-selected', name === studentsTab ? 'true' : 'false');
+    btn.tabIndex = name === studentsTab ? 0 : -1;
   });
 }
 
-function bindStudentsTabs() {
-  const tabs = [$('#st-tab-overview'), $('#st-tab-edit')];
-  // Правки во вкладке «Редактирование» перерисовывают только её таблицу —
-  // список пересобирается из базы при возврате на «Все пионеры».
-  const show = async (tab) => {
-    setStudentsTab(tab);
-    if (tab !== 'overview') return;
+// Число «не разобранных» ответов — на ярлыке вкладки.
+async function renderAnswersCount() {
+  const n = (await Registration.list()).filter((r) => !r.convertedToStudentId).length;
+  $('#st-answers-count').textContent = n ? ' (' + n + ')' : '';
+}
+
+async function showStudentsTab(tab) {
+  setStudentsTab(tab);
+  // Правки в «Таблице» перерисовывают только её таблицу — список
+  // пересобирается из базы при возврате на «Все пионеры».
+  if (studentsTab === 'overview') {
     const [list, cls, cols] = await Promise.all([Students.list(), DB.list('classes'), Students.getColumns()]);
     renderStudentsOverview(list, cls, cols);
-    applyReadOnly('students');
-  };
-  tabs[0].onclick = () => show('overview');
-  tabs[1].onclick = () => show('edit');
+  } else if (studentsTab === 'answers') {
+    await renderRegistration();
+  }
+  applyReadOnly('students');
+}
+
+function bindStudentsTabs() {
+  const tabs = STUDENTS_TABS.map((name) => $('#st-tab-' + name));
   tabs.forEach((btn, i) => {
+    btn.onclick = () => showStudentsTab(STUDENTS_TABS[i]);
     btn.onkeydown = (e) => {
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const next = tabs[(i + 1) % 2];
-      show(next === tabs[1] ? 'edit' : 'overview');
-      next.focus();
+      const j = (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+      showStudentsTab(STUDENTS_TABS[j]);
+      tabs[j].focus();
     };
   });
   setStudentsTab(studentsTab);
@@ -131,7 +142,7 @@ function renderStudentsOverview(students, classes, columns) {
       <td><button type="button" class="md-btn md-btn-text ov-open" data-id="${esc(s.id)}" data-ro-allow>${esc(Students.fullName(s))}</button></td>
       <td>${esc(v.congregation || '—')}</td>
       <td>${esc(s.gender ? T('ps.ov.gender_short.' + s.gender) : '—')}</td>
-      <td>${esc(Students.originLabel(s.origin))}</td>
+      <td>${esc(Students.originLabel(s.origin))}${s.originUnconfirmed ? `<span class="ps-reason">${esc(T('ps.pioneer.unlisted'))}</span>` : ''}</td>
       <td><span class="ps-status ps-status--${esc(s.status)}">${esc(Students.statusLabel(s.status))}</span>${reason}</td>
       <td>${cls ? `<span class="ps-chip">${esc(cls.name)}</span>` : '—'}</td>
       <td class="hint">${esc([formatLabel(v.textbookFormat), langs].filter(Boolean).join(' · '))}</td>
@@ -156,6 +167,8 @@ async function renderStudents() {
 
   bindStudentsTabs();
   renderStudentsOverview(students, classes, columns);
+  renderAnswersCount();
+  if (studentsTab === 'answers') await renderRegistration();
   $('#ov-export-btn').onclick = () => openExportPicker();
   $('#ov-add-btn').onclick = () => {
     setStudentsTab('edit');
@@ -212,7 +225,6 @@ async function renderStudents() {
   };
 
   $('#pdf-import-parse-btn').onclick = () => handlePdfImportParse();
-  $('#open-export-picker-btn').onclick = () => openExportPicker();
   $('#export-all-formulaires-btn').onclick = async () => {
     const st = await Students.list();
     if (!st.length) return void Dlg.alert(T('ps.app.spisok_uchaschihsya_pust'));
@@ -320,7 +332,7 @@ function renderStudentsTable(students, classes, columns) {
     const reason = Students.REASON_REQUIRED.includes(s.status) && s.statusReason ? `<span class="ps-reason">${esc(s.statusReason)}</span>` : '';
     return `<tr data-student-id="${esc(s.id)}">
       ${cells}
-      <td>${esc(Students.originLabel(s.origin))}</td>
+      <td>${esc(Students.originLabel(s.origin))}${s.originUnconfirmed ? `<span class="ps-reason">${esc(T('ps.pioneer.unlisted'))}</span>` : ''}</td>
       <td><span class="ps-status ps-status--${esc(s.status)}">${esc(Students.statusLabel(s.status))}</span>${reason}</td>
       <td><select class="row-class-select" data-id="${esc(s.id)}">${classOptions}</select></td>
       <td>

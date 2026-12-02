@@ -16,6 +16,10 @@
 //   textbookLanguages — языки учебника, минимум один (коды или текст);
 //   previousInvites — отметки «приглашался в Школу N — …» (повторное
 //                     приглашение = отдельная запись в новой школе).
+//   originUnconfirmed — true: карточку завёл ответ на анкету, а в списке
+//                     филиала такого пионера нет (решение 02.12.2026). origin
+//                     тогда — временное 'otherCongregation'; пометка снимается,
+//                     когда происхождение сохранено из карточки (saveCard).
 // Прежний столбец «Подтверждение участия» (values.status: listed / added /
 // transferred / withdrawn) смешивал происхождение и статус — он разносится на
 // origin + status при первом чтении записи (normalize) и из столбцов убран.
@@ -279,6 +283,7 @@ const Students = {
       textbookLanguages: rec.textbookLanguages,
       previousInvites: rec.previousInvites,
       reinvitedFrom: rec.reinvitedFrom || null,
+      originUnconfirmed: rec.originUnconfirmed === true,
       history: Array.isArray(rec.history) ? rec.history : []
     };
   },
@@ -339,6 +344,7 @@ const Students = {
     if (!full) throw new Error(T('ps.pioneer.err.not_found'));
     const { rec } = this.normalize(full, this._schoolLanguage());
     const next = { ...rec, ...patch, values: { ...rec.values, ...(patch.values || {}) } };
+    if (Object.prototype.hasOwnProperty.call(patch, 'origin')) delete next.originUnconfirmed;
     if (next.status && !this.REASON_REQUIRED.includes(next.status)) next.statusReason = '';
     next.statusReason = String(next.statusReason || '').trim();
     next.textbookLanguages = (next.textbookLanguages || []).map((l) => String(l).trim()).filter(Boolean)

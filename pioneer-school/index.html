@@ -51,7 +51,6 @@
       <button data-i18n="ps.ui.obzor" class="nav-item" data-route="dashboard">Обзор</button>
       <button data-i18n="ps.ui.anketa_s_257" class="nav-item" data-route="anketa">Анкета S-257</button>
       <button data-i18n="ps.ui.naznachenie" class="nav-item" data-route="assignment">Назначение</button>
-      <button data-i18n="ps.ui.registraciya_uchaschihsya" class="nav-item" data-route="registration">Регистрация учащихся</button>
       <button data-i18n="ps.ui.zamestiteli" class="nav-item" data-route="substitutes">Заместители</button>
       <button data-i18n="ps.ui.uchaschiesya" class="nav-item" data-route="students">Учащиеся</button>
       <button data-i18n="ps.dispatch.title" class="nav-item" data-route="dispatch">Рассылка</button>
@@ -142,36 +141,74 @@
       </div>
     </section>
 
-    <section id="route-registration" class="route hidden">
+
+    <section id="route-substitutes" class="route hidden">
       <header class="route-header">
-        <h1 data-i18n="ps.ui.registraciya_uchaschihsya">Регистрация учащихся</h1>
-        <p data-i18n="ps.ui.nastroyki_formulyara_i_spisok" class="route-sub">Настройки формуляра и список полученных регистраций</p>
+        <h1 data-i18n="ps.ui.zamestiteli_prepodavateley">Заместители преподавателей</h1>
+        <p data-i18n="ps.ui.rekomendaciya_v_poryadke_predpochteniy" class="route-sub">Рекомендация — в порядке предпочтения (гл.1, п.6)</p>
+      </header>
+      <div class="panel">
+        <div class="form-grid">
+          <label><span data-i18n="ps.ui.imya_i_familiya">Имя и фамилия</span><input type="text" id="s-name"></label>
+          <label><span data-i18n="ps.ui.vozrast">Возраст</span><input type="number" id="s-age" min="0"></label>
+          <label><span data-i18n="ps.ui.poryadok_predpochteniya">Порядок предпочтения</span><input type="number" id="s-rank" min="1"></label>
+          <label><span data-i18n="ps.ui.utverzhden_filialom">Утверждён филиалом</span><select id="s-approved"><option data-i18n="ps.ui.net" value="false">Нет</option><option data-i18n="ps.ui.da" value="true">Да</option></select></label>
+        </div>
+        <button data-i18n="ps.ui.dobavit_zamestitelya" class="md-btn md-btn-filled" id="add-substitute-btn">Добавить заместителя</button>
+      </div>
+      <div id="substitutes-list"></div>
+      <div class="panel">
+        <h3 data-i18n="ps.ui.chto_nuzhno_predostavit_zamestitelyu">Что нужно предоставить заместителю (гл.2, п.9)</h3>
+        <ul class="fact-list" id="substitute-checklist"></ul>
+      </div>
+    </section>
+
+    <section id="route-students" class="route hidden">
+      <header class="route-header">
+        <h1 data-i18n="ps.ui.uchaschiesya">Учащиеся</h1>
+        <p data-i18n="ps.ui.spisok_gibkie_stolbcy_i" class="route-sub">Список, гибкие столбцы и распределение по классам</p>
       </header>
 
-      <div class="panel">
-        <h3 data-i18n="ps.ui.nastroyki_ankety_dlya_etoy">Настройки анкеты для этой школы</h3>
-        <p data-i18n="ps.ui.zadayte_parametry_odin_raz" class="hint">Задайте параметры один раз и нажмите «Сгенерировать PDF-анкету». Шаблон анкеты при этом не меняется: для следующей школы достаточно поправить эти поля и сгенерировать заново.</p>
-        <div class="form-grid">
-          <label><span data-i18n="ps.ui.srok_sdachi_formulyara">Срок сдачи формуляра</span><input type="date" id="reg-cfg-deadline"></label>
-          <label><span data-i18n="ps.ui.email_dlya_otpravki">Email для отправки</span><input type="text" id="reg-cfg-email" placeholder="school@example.org"></label>
-          <label><span data-i18n="ps.ui.telefon">Телефон</span><input type="text" id="reg-cfg-phone" placeholder="+000 00 000 00 00"></label>
-          <label><span data-i18n="ps.ui.whatsapp_esli_otlichaetsya">WhatsApp (если отличается)</span><input type="text" id="reg-cfg-whatsapp" placeholder="+000 00 000 00 00"></label>
-          <label><span data-i18n="ps.ui.nazvanie_mesto_shkoly_zagolovok">Название/место школы (заголовок анкеты)</span><input type="text" id="reg-cfg-title"></label>
-          <!-- Язык ДОКУМЕНТА: анкеты, бланка, писем. Не связан с языком
-               интерфейса в шапке — секретарь может работать по-русски и
-               рассылать польские анкеты. -->
-          <label><span data-i18n="ps.ui.document_language">Язык анкеты и бланков</span><select id="doc-language"></select></label>
+      <!-- Ф4: «Все пионеры» — просмотр с фильтрами (доска «List»); правка —
+           прежние панели во вкладке «Редактирование». -->
+      <div class="ps-tabs" role="tablist" aria-label="Учащиеся" data-i18n-aria-label="ps.ui.uchaschiesya">
+        <button type="button" role="tab" class="ps-tab" id="st-tab-overview" aria-controls="students-overview" aria-selected="true" data-ro-allow data-i18n="ps.ov.tab_all">Все пионеры</button>
+        <button type="button" role="tab" class="ps-tab" id="st-tab-answers" aria-controls="students-answers" aria-selected="false" tabindex="-1" data-ro-allow><span data-i18n="ps.st.tab_answers">Ответы</span><span class="ps-tab-count" id="st-answers-count"></span></button>
+        <button type="button" role="tab" class="ps-tab" id="st-tab-edit" aria-controls="students-edit" aria-selected="false" tabindex="-1" data-ro-allow data-i18n="ps.ov.tab_edit">Таблица</button>
+      </div>
+
+      <div id="students-overview" role="tabpanel" aria-labelledby="st-tab-overview">
+        <div class="panel-header-row">
+          <h3 id="ov-list-title"></h3>
+          <div class="btn-row">
+            <button type="button" class="md-btn md-btn-outlined" id="ov-export-btn" data-ro-allow data-i18n="ps.ui.eksport">Экспорт…</button>
+            <button type="button" class="md-btn md-btn-filled" id="ov-add-btn" data-i18n="ps.ov.add">Добавить пионера</button>
+          </div>
         </div>
-        <p class="hint" id="doc-language-hint"></p>
-        <label><span data-i18n="ps.ui.dopolnitelnyy_tekst_ili_instrukcii">Дополнительный текст или инструкции (необязательно)</span><textarea id="reg-cfg-extra" rows="3" placeholder="Например: занятия начинаются в 9:00, обед организован на месте." data-i18n-placeholder="ps.ph.naprimer_zanyatiya_nachinayutsya_v"></textarea>
-        </label>
+        <div class="ps-ov-stats" id="ov-stats"></div>
+        <details class="panel ps-ov-filterbox" id="ov-filterbox">
+          <summary id="ov-filters-summary" data-i18n="ps.ov.filters">Фильтры</summary>
+          <div class="ps-ov-filters" id="ov-filters" role="group" aria-labelledby="ov-filters-summary"></div>
+        </details>
+        <div class="md-table-wrap">
+          <table class="md-table" id="ov-table">
+            <thead><tr id="ov-table-head"></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- «Ответы» (вариант B, 02.12.2026): бывший раздел «Регистрация
+           учащихся». Ответ сразу ложится в карточку; список — исходные анкеты
+           и «не разобрано». Логика — js/app/registration.js. -->
+      <div id="students-answers" role="tabpanel" aria-labelledby="st-tab-answers" hidden>
+        <p data-i18n="ps.ui.nastroyki_formulyara_i_spisok" class="hint">Ответы пионеров: загрузка анкет, ручной ввод и список полученных</p>
+
+      <div class="panel">
         <div class="btn-row">
-          <button data-i18n="ps.ui.sohranit_nastroyki" class="md-btn md-btn-filled" id="save-reg-config-btn">Сохранить настройки</button>
-          <button data-i18n="ps.ui.sgenerirovat_pdf_anketu" class="md-btn md-btn-filled" id="generate-interactive-pdf-btn">Сгенерировать PDF-анкету</button>
           <button data-i18n="ps.reg.import_pdf" class="md-btn md-btn-outlined" id="import-filled-pdf-btn">Загрузить заполненную анкету</button>
           <input type="file" id="import-filled-pdf-input" accept="application/pdf,.pdf" hidden>
         </div>
-        <p class="hint" id="pdf-form-status"></p>
         <p data-i18n="ps.reg.import_hint" class="hint">Пионер вернул заполненную PDF-анкету? Загрузите её — ответы попадут в список регистраций и в карточку пионера.</p>
         <p class="hint" id="import-filled-pdf-status" role="status"></p>
       </div>
@@ -214,13 +251,7 @@
       </div>
 
       <div class="panel">
-        <div class="panel-header-row">
-          <h3 data-i18n="ps.ui.spisok_registraciy">Список регистраций</h3>
-          <div class="btn-row">
-            <button data-i18n="ps.ui.eksport_pdf" class="md-btn md-btn-outlined" id="export-reg-pdf">Экспорт PDF</button>
-            <button data-i18n="ps.ui.eksport_csv" class="md-btn md-btn-outlined" id="export-reg-csv">Экспорт CSV</button>
-          </div>
-        </div>
+        <h3 data-i18n="ps.ui.spisok_registraciy">Список регистраций</h3>
         <!-- .md-table-wrap + .md-table--cards — общий компонент из
              shared/style.css, раздел 5.6. До 28.08.2026 у этой таблицы не было
              обёртки вовсе: шесть колонок с контактами и транспортом просто
@@ -232,63 +263,7 @@
         </table>
         </div>
       </div>
-    </section>
-
-    <section id="route-substitutes" class="route hidden">
-      <header class="route-header">
-        <h1 data-i18n="ps.ui.zamestiteli_prepodavateley">Заместители преподавателей</h1>
-        <p data-i18n="ps.ui.rekomendaciya_v_poryadke_predpochteniy" class="route-sub">Рекомендация — в порядке предпочтения (гл.1, п.6)</p>
-      </header>
-      <div class="panel">
-        <div class="form-grid">
-          <label><span data-i18n="ps.ui.imya_i_familiya">Имя и фамилия</span><input type="text" id="s-name"></label>
-          <label><span data-i18n="ps.ui.vozrast">Возраст</span><input type="number" id="s-age" min="0"></label>
-          <label><span data-i18n="ps.ui.poryadok_predpochteniya">Порядок предпочтения</span><input type="number" id="s-rank" min="1"></label>
-          <label><span data-i18n="ps.ui.utverzhden_filialom">Утверждён филиалом</span><select id="s-approved"><option data-i18n="ps.ui.net" value="false">Нет</option><option data-i18n="ps.ui.da" value="true">Да</option></select></label>
-        </div>
-        <button data-i18n="ps.ui.dobavit_zamestitelya" class="md-btn md-btn-filled" id="add-substitute-btn">Добавить заместителя</button>
       </div>
-      <div id="substitutes-list"></div>
-      <div class="panel">
-        <h3 data-i18n="ps.ui.chto_nuzhno_predostavit_zamestitelyu">Что нужно предоставить заместителю (гл.2, п.9)</h3>
-        <ul class="fact-list" id="substitute-checklist"></ul>
-      </div>
-    </section>
-
-    <section id="route-students" class="route hidden">
-      <header class="route-header">
-        <h1 data-i18n="ps.ui.uchaschiesya">Учащиеся</h1>
-        <p data-i18n="ps.ui.spisok_gibkie_stolbcy_i" class="route-sub">Список, гибкие столбцы и распределение по классам</p>
-      </header>
-
-      <!-- Ф4: «Все пионеры» — просмотр с фильтрами (доска «List»); правка —
-           прежние панели во вкладке «Редактирование». -->
-      <div class="ps-tabs" role="tablist" aria-label="Учащиеся" data-i18n-aria-label="ps.ui.uchaschiesya">
-        <button type="button" role="tab" class="ps-tab" id="st-tab-overview" aria-controls="students-overview" aria-selected="true" data-ro-allow data-i18n="ps.ov.tab_all">Все пионеры</button>
-        <button type="button" role="tab" class="ps-tab" id="st-tab-edit" aria-controls="students-edit" aria-selected="false" tabindex="-1" data-ro-allow data-i18n="ps.ov.tab_edit">Редактирование</button>
-      </div>
-
-      <div id="students-overview" role="tabpanel" aria-labelledby="st-tab-overview">
-        <div class="panel-header-row">
-          <h3 id="ov-list-title"></h3>
-          <div class="btn-row">
-            <button type="button" class="md-btn md-btn-outlined" id="ov-export-btn" data-ro-allow data-i18n="ps.ui.eksport">Экспорт…</button>
-            <button type="button" class="md-btn md-btn-filled" id="ov-add-btn" data-i18n="ps.ov.add">Добавить пионера</button>
-          </div>
-        </div>
-        <div class="ps-ov-stats" id="ov-stats"></div>
-        <details class="panel ps-ov-filterbox" id="ov-filterbox">
-          <summary id="ov-filters-summary" data-i18n="ps.ov.filters">Фильтры</summary>
-          <div class="ps-ov-filters" id="ov-filters" role="group" aria-labelledby="ov-filters-summary"></div>
-        </details>
-        <div class="md-table-wrap">
-          <table class="md-table" id="ov-table">
-            <thead><tr id="ov-table-head"></tr></thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </div>
-
       <div id="students-edit" role="tabpanel" aria-labelledby="st-tab-edit" hidden>
       <div class="panel">
         <h3 data-i18n="ps.ui.dobavit_uchaschegosya">Добавить учащегося</h3>
@@ -327,7 +302,6 @@
         <div class="panel-header-row">
           <h3 data-i18n="ps.ui.spisok_uchaschihsya">Список учащихся</h3>
           <div class="btn-row">
-            <button data-i18n="ps.ui.eksport" class="md-btn md-btn-outlined" id="open-export-picker-btn">Экспорт…</button>
             <button data-i18n="ps.ui.formulyary_vseh_pdf" class="md-btn md-btn-outlined" id="export-all-formulaires-btn">Формуляры всех (PDF)</button>
           </div>
         </div>
@@ -352,6 +326,31 @@
         <h1 data-i18n="ps.dispatch.title">Рассылка</h1>
         <p data-i18n="ps.dispatch.sub" class="route-sub">Пакет каждому собранию: письмо старейшинам со списком, приглашение и формуляр каждому пионеру</p>
       </header>
+      <!-- Настройки анкеты — здесь с 02.12.2026 (вариант B): анкета уходит
+           в пакете рассылки, её срок — срок ответа собраний. Ids прежние. -->
+      <details class="panel" id="dispatch-form-settings">
+        <summary style="cursor:pointer;font-family:var(--md-font-family);font-size:16px;font-weight:600;" data-i18n="ps.ui.nastroyki_ankety_dlya_etoy">Настройки анкеты для этой школы</summary>
+          <p data-i18n="ps.ui.zadayte_parametry_odin_raz" class="hint">Задайте параметры один раз и нажмите «Сгенерировать PDF-анкету». Шаблон анкеты при этом не меняется: для следующей школы достаточно поправить эти поля и сгенерировать заново.</p>
+          <div class="form-grid">
+            <label><span data-i18n="ps.ui.srok_sdachi_formulyara">Срок сдачи формуляра</span><input type="date" id="reg-cfg-deadline"></label>
+            <label><span data-i18n="ps.ui.email_dlya_otpravki">Email для отправки</span><input type="text" id="reg-cfg-email" placeholder="school@example.org"></label>
+            <label><span data-i18n="ps.ui.telefon">Телефон</span><input type="text" id="reg-cfg-phone" placeholder="+000 00 000 00 00"></label>
+            <label><span data-i18n="ps.ui.whatsapp_esli_otlichaetsya">WhatsApp (если отличается)</span><input type="text" id="reg-cfg-whatsapp" placeholder="+000 00 000 00 00"></label>
+            <label><span data-i18n="ps.ui.nazvanie_mesto_shkoly_zagolovok">Название/место школы (заголовок анкеты)</span><input type="text" id="reg-cfg-title"></label>
+            <!-- Язык ДОКУМЕНТА: анкеты, бланка, писем. Не связан с языком
+                 интерфейса в шапке — секретарь может работать по-русски и
+                 рассылать польские анкеты. -->
+            <label><span data-i18n="ps.ui.document_language">Язык анкеты и бланков</span><select id="doc-language"></select></label>
+          </div>
+          <p class="hint" id="doc-language-hint"></p>
+          <label><span data-i18n="ps.ui.dopolnitelnyy_tekst_ili_instrukcii">Дополнительный текст или инструкции (необязательно)</span><textarea id="reg-cfg-extra" rows="3" placeholder="Например: занятия начинаются в 9:00, обед организован на месте." data-i18n-placeholder="ps.ph.naprimer_zanyatiya_nachinayutsya_v"></textarea>
+          </label>
+          <div class="btn-row">
+            <button data-i18n="ps.ui.sohranit_nastroyki" class="md-btn md-btn-filled" id="save-reg-config-btn">Сохранить настройки</button>
+            <button data-i18n="ps.ui.sgenerirovat_pdf_anketu" class="md-btn md-btn-filled" id="generate-interactive-pdf-btn">Сгенерировать PDF-анкету</button>
+        </div>
+          <p class="hint" id="pdf-form-status"></p>
+      </details>
       <div class="ps-dispatch-actions">
         <button data-i18n="ps.dispatch.remind_overdue" class="md-btn md-btn-outlined" id="dispatch-remind-all">Напомнить просроченным</button>
         <button data-i18n="ps.dispatch.zip_all" class="md-btn md-btn-filled" id="dispatch-zip-all">Скачать все пакеты</button>

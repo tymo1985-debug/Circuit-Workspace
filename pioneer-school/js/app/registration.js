@@ -136,77 +136,8 @@ function closeAssignmentDocMenu() {
   if (btn) btn.setAttribute('aria-expanded', 'false');
 }
 
-// ---------- REGISTRATION ----------
+// ---------- ОТВЕТЫ (вкладка «Учащиеся › Ответы», бывшая «Регистрация») ----------
 async function renderRegistration() {
-  const cfg = await Registration.getConfig();
-  $('#reg-cfg-deadline').value = cfg.deadline || '';
-  $('#reg-cfg-email').value = cfg.email || '';
-  $('#reg-cfg-phone').value = cfg.phone || '';
-  $('#reg-cfg-whatsapp').value = cfg.whatsapp || '';
-  $('#reg-cfg-title').value = cfg.title || '';
-  $('#reg-cfg-extra').value = cfg.extraInstructions || '';
-
-  // Язык документа. Меняется здесь, а не в шапке: это свойство рассылаемых
-  // бумаг, а не оболочки. Ссылка на онлайн-анкету получает тот же язык
-  // параметром ?lang= — иначе пионер увидел бы форму на языке своего браузера.
-  const docLangSelect = $('#doc-language');
-  PSDocLang.fillSelect(docLangSelect);
-  const renderDocLangHint = () => {
-    const lang = PSDocLang.get();
-    const url = new URL('register.html', location.href);
-    url.searchParams.set('lang', lang);
-    $('#doc-language-hint').textContent = T('ps.ui.doc_lang_hint', { link: url.href });
-  };
-  renderDocLangHint();
-  docLangSelect.onchange = () => {
-    PSDocLang.set(docLangSelect.value, { scope: 'module' });
-    PSDocLang.fillSelect(docLangSelect);
-    renderDocLangHint();
-  };
-
-  const collectConfig = () => ({
-    deadline: $('#reg-cfg-deadline').value,
-    email: $('#reg-cfg-email').value,
-    phone: $('#reg-cfg-phone').value,
-    whatsapp: $('#reg-cfg-whatsapp').value,
-    title: $('#reg-cfg-title').value,
-    extraInstructions: $('#reg-cfg-extra').value
-  });
-
-  $('#save-reg-config-btn').onclick = async () => {
-    await Registration.saveConfig(collectConfig());
-    Dlg.alert(T('ps.app.nastroyki_sohraneny'));
-  };
-
-  $('#generate-interactive-pdf-btn').onclick = async () => {
-    const status = $('#pdf-form-status');
-    const btn = $('#generate-interactive-pdf-btn');
-    btn.disabled = true;
-    status.textContent = T('ps.app.formiruyu_pdf_anketu');
-    try {
-      // Сохраняем настройки заодно — чтобы сгенерированный файл всегда
-      // соответствовал тому, что организатор видит на экране.
-      const current = collectConfig();
-      await Registration.saveConfig(current);
-      if (!(await PSPdf.ensure('form'))) return;
-      await PdfFormExport.download(current, RegistrationSchema);
-      status.textContent = T('ps.app.gotovo_pdf_anketa_skachana');
-    } catch (e) {
-      status.textContent = T('ps.app.pdf_form_failed', { error: e.message });
-    } finally {
-      btn.disabled = false;
-    }
-  };
-
-  $('#download-reg-blank-pdf').onclick = async () => {
-    try {
-      if (!(await PSPdf.ensure('pdf'))) return;
-      await PdfExport.downloadRegistrationBlankForm(await Registration.getConfig());
-    } catch (e) {
-      Dlg.alert(T('ps.app.pdf_failed', { error: e.message }));
-    }
-  };
-
   $('#add-registration-btn').onclick = async () => {
     const reg = {
       id: DB.uid(),
@@ -226,11 +157,14 @@ async function renderRegistration() {
       format: [],
       schemaVersion: RegistrationSchema.version
     };
+    const errors = Registration.validate(reg);
+    if (errors.length) return void Dlg.alert(errors.join('; '));
+    const status = $('#import-filled-pdf-status');
     try {
-      await Registration.save(reg);
+      const student = await applyIncomingRegistration(reg, () => Registration.save(reg));
+      if (!student) return;
+      status.textContent = T('ps.reg.manual_done', { name: Students.fullName(student) });
       ['#reg-lastname', '#reg-firstname', '#reg-email', '#reg-phone', '#reg-address', '#reg-congregation', '#reg-reason', '#reg-special-needs', '#reg-notes'].forEach((s) => $(s).value = '');
-      renderRegistrationsTable(await Registration.list());
-      renderDashboard();
     } catch (e) { Dlg.alert(e.message); }
   };
 
@@ -246,12 +180,6 @@ async function renderRegistration() {
     e.target.value = '';
     if (file) await importFilledRegistrationPdf(file);
   };
-
-  $('#export-reg-pdf').onclick = async () => {
-    if (!(await PSPdf.ensure('pdf'))) return;
-    await PdfExport.downloadRegistrations(await Registration.list());
-  };
-  $('#export-reg-csv').onclick = async () => ExcelExport.downloadRegistrations(await Registration.list());
 
   renderRegistrationsTable(await Registration.list());
 }
@@ -276,20 +204,37 @@ async function importFilledRegistrationPdf(file) {
     status.textContent = T('ps.reg.import.empty');
     return;
   }
-  const match = await Registration.findStudentMatch(record);
-  const choice = match ? await askImportTarget(Students.fullName(match)) : 'create';
-  if (choice === 'cancel') return;
   try {
-    const reg = await Registration.saveImported(record, file.name);
-    const { student, warnings } = await Registration.applyToStudent(reg, choice === 'update' ? match.id : null);
-    status.textContent = T('ps.reg.import.done', { name: Students.fullName(student) })
-      + (warnings.length ? ' ' + T('ps.reg.import.check', { list: warnings.join('; ') }) : '');
-    renderRegistrationsTable(await Registration.list());
-    renderDashboard();
-    await openPioneerCard(student.id);
+    const student = await applyIncomingRegistration(record, () => Registration.saveImported(record, file.name), (w) => {
+      status.textContent = T('ps.reg.import.done', { name: Students.fullName(w.student) })
+        + (w.warnings.length ? ' ' + T('ps.reg.import.check', { list: w.warnings.join('; ') }) : '');
+    });
+    if (student) await openPioneerCard(student.id);
   } catch (err) {
     status.textContent = T('ps.reg.import.failed', { error: err.message });
   }
+}
+
+// Вариант B (02.12.2026): любой полученный ответ — PDF, ручной ввод, перенос
+// «не разобранной» регистрации — сразу ложится в карточку пионера. Совпадение
+// по фамилии и имени — спросить: обновить или завести нового (молча не
+// сливаем: однофамильцы бывают). Нового нет в списке филиала → пометка
+// originUnconfirmed (Registration.applyToStudent).
+// persist() сохраняет регистрацию и возвращает её (или undefined — тогда
+// берётся reg); вызывается только после выбора, «Отмена» ничего не пишет.
+// Возвращает пионера или null.
+async function applyIncomingRegistration(reg, persist, onDone) {
+  const match = await Registration.findStudentMatch(reg);
+  const choice = match ? await askImportTarget(Students.fullName(match)) : 'create';
+  if (choice === 'cancel') return null;
+  const saved = persist ? await persist() : null;
+  const target = saved && saved.id ? saved : reg;
+  const result = await Registration.applyToStudent(target, choice === 'update' ? match.id : null);
+  if (onDone) onDone(result);
+  renderRegistrationsTable(await Registration.list());
+  renderAnswersCount();
+  renderDashboard();
+  return result.student;
 }
 
 function askImportTarget(name) {
@@ -335,7 +280,7 @@ function renderRegistrationsTable(list) {
   };
   tbody.innerHTML = list.map((r) => `
     <tr>
-      <td data-label="${esc(L.name)}">${esc(r.lastName)} ${esc(r.firstName)}${r.convertedToStudentId ? ` <span class="badge-warn" style="background:#3E6B4F;">${T('ps.app.uchaschiysya')}</span>` : ''}</td>
+      <td data-label="${esc(L.name)}">${esc(r.lastName)} ${esc(r.firstName)}${r.convertedToStudentId ? ` <span class="badge-warn" style="background:#3E6B4F;">${T('ps.app.uchaschiysya')}</span>` : ` <span class="ps-chip ps-chip--warn">${esc(T('ps.reg.unsorted'))}</span>`}</td>
       <td data-label="${esc(L.contacts)}">${esc(r.email || '')}<br>${esc(r.phone || '')}</td>
       <td data-label="${esc(L.attending)}">${esc(Registration.YES_NO_LABELS[r.attending] || '—')}${r.attending === 'no' && r.attendReason ? ' — ' + esc(r.attendReason) : ''}</td>
       <td data-label="${esc(L.transport)}">${esc(T('ps.app.reg_transport', { car: Registration.YES_NO_LABELS[r.transport] || '—', lodging: Registration.YES_NO_LABELS[r.lodging] || '—' }))}</td>
@@ -350,6 +295,7 @@ function renderRegistrationsTable(list) {
     btn.onclick = async () => {
       await Registration.remove(btn.dataset.id);
       renderRegistrationsTable(await Registration.list());
+      renderAnswersCount();
       renderDashboard();
     };
   });
@@ -363,10 +309,8 @@ function renderRegistrationsTable(list) {
         if (congregation === null) return;
         reg.congregation = congregation;
       }
-      await Registration.convertToStudent(reg);
-      renderRegistrationsTable(await Registration.list());
-      renderDashboard();
-      Dlg.alert(T('ps.app.uchaschiysya_dobavlen_v_razdel'));
+      const student = await applyIncomingRegistration(reg, null);
+      if (student) Dlg.alert(T('ps.app.uchaschiysya_dobavlen_v_razdel'));
     };
   });
 }

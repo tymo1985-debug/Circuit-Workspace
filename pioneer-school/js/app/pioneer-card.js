@@ -83,6 +83,7 @@ async function openPioneerCard(studentId) {
     ${(student.previousInvites || []).map((p) => `<p class="ps-prev-invite">${esc(Students.previousInviteText(p))}</p>`).join('')}
     <h3>${T('ps.path.title')}</h3>
     ${pioneerPathHtml(PioneerHistory.path(student, historyCtx))}
+    ${student.originUnconfirmed ? `<p class="hint ps-unlisted-hint" role="note"><span class="ps-chip ps-chip--warn">${esc(T('ps.pioneer.unlisted'))}</span> ${esc(T('ps.pioneer.unlisted_hint'))}</p>` : ''}
     <fieldset class="ps-card" ${ro ? 'disabled' : ''}>
       <div class="form-grid">
         <label>${T('ps.pioneer.f.origin')}<select id="pc-origin">${optionList(Students.ORIGINS, Students.originLabel, student.origin)}</select></label>

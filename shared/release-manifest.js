@@ -1,11 +1,11 @@
 self.CW_RELEASE = {
-  version: '0.47.47',
+  version: '0.47.48',
   changes: [
-    { module: 'pioneer-school', version: '1.37.0', note: 'Задания пионеров: письмо-задание (PDF) у каждого задания в библиотеке — без участников выдаётся пустое письмо; «Скачать все письма (ZIP)»; названия заданий видны полностью' },
-    { module: 'congress-project', version: '4.56.12', technical: true },
-    { module: 'appointments', version: '5.7.15', technical: true },
-    { module: 'documents', version: '1.16.15', technical: true },
-    { module: 'journal', version: '0.31.18', technical: true },
-    { module: 'archive', version: '0.5.15', technical: true },
+    { module: 'pioneer-school', version: '1.38.0', note: 'Учащиеся: «Регистрация» стала вкладкой «Ответы» — ответ сразу ложится в карточку, новые помечены «нет в списке филиала»; настройки анкеты — в «Рассылке»' },
+    { module: 'congress-project', version: '4.56.13', technical: true },
+    { module: 'appointments', version: '5.7.16', technical: true },
+    { module: 'documents', version: '1.16.16', technical: true },
+    { module: 'journal', version: '0.31.19', technical: true },
+    { module: 'archive', version: '0.5.16', technical: true },
   ],
 };

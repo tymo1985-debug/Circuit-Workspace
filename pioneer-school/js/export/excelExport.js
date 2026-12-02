@@ -56,49 +56,9 @@ const ExcelExport = {
   },
 
   /* downloadStudentsXlsx() переехал в js/export/xlsxExport.js (30.08.2026):
-     он единственный здесь требовал SheetJS, а остальные три выгрузки —
+     он единственный здесь требовал SheetJS, а остальные выгрузки —
      чистый CSV и обязаны работать без библиотек. Строки листа он по-прежнему
      берёт отсюда, через _buildStudentAoa(). */
-
-  // Подписи вариантов — из схемы анкеты, то есть на языке ДОКУМЕНТА.
-  // Выгрузка уходит в письме или в общую таблицу, её язык не должен зависеть
-  // от того, на каком языке в этот момент открыто приложение.
-  _optLabel(fieldKey, value) {
-    const S = window.RegistrationSchema;
-    if (!S || value === undefined || value === null || value === '') return '';
-    return S.labelForValue(fieldKey, value) || '';
-  },
-
-  downloadRegistrations(registrations) {
-    // Ключи выписаны целиком, а не склеиваются с префиксом `doc.ps.csv.`:
-    // часть подписей общая со всеми документами и живёт в `doc.ps.field.*`,
-    // своими у выгрузки остались только те, которых больше нигде нет.
-    const headers = [
-      'doc.ps.field.lastName', 'doc.ps.field.firstName', 'doc.ps.field.congregation',
-      'doc.ps.field.phone', 'doc.ps.pdf.contact.whatsapp',
-      'doc.ps.field.email', 'doc.ps.field.address', 'doc.ps.field.attending',
-      'doc.ps.csv.reason', 'doc.ps.field.transport', 'doc.ps.field.lodging',
-      'doc.ps.csv.language', 'doc.ps.csv.languageOther', 'doc.ps.field.format',
-      'doc.ps.field.specialNeeds', 'doc.ps.field.notes', 'doc.ps.csv.submittedAt',
-    ].map((key) => D(key));
-    const S = window.RegistrationSchema;
-    const rows = registrations.map((r) => [
-      r.lastName, r.firstName, r.congregation || '', r.phone,
-      r.phoneWhatsapp === 'yes' ? this._optLabel('attending', 'yes') : '',
-      r.email, r.address,
-      this._optLabel('attending', r.attending) || r.attending || '',
-      r.attendReason || '',
-      this._optLabel('transport', r.transport) || r.transport || '',
-      this._optLabel('lodging', r.lodging) || r.lodging || '',
-      S ? S.languagesOf(r).filter((c) => c !== 'other').map((c) => this._optLabel('languages', c) || c).join('; ') : '',
-      r.languageOther || '',
-      (r.format || []).map((f) => this._optLabel('format', f) || f).join('; '),
-      r.specialNeeds || '',
-      r.notes || '',
-      r.submittedAt || ''
-    ]);
-    this._download('registrations.csv', this.toCsv(headers, rows));
-  },
 
   downloadTextbookOrder(order) {
     const headers = [D('doc.ps.csv.metric'), D('doc.ps.csv.value')];

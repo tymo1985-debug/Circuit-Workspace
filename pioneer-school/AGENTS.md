@@ -16,8 +16,8 @@
 Классические сценарии с общей глобальной областью, подключены в `index.html`
 до `js/app.js`; имя объявляется в одном файле (`check-pioneer-app-split.mjs`).
 `documents` — архив выданных и композер писем · `dashboard` — этапы, обзор ·
-`registration` — анкета, назначение, формуляр, замены · `students` — все
-пионеры и таблица · `import-export` — импорт PDF, выгрузка · `dispatch` —
+`registration` — анкета, назначение, вкладка «Ответы», замены · `students` —
+вкладки «Все пионеры / Ответы / Таблица» · `import-export` — импорт PDF, выгрузка · `dispatch` —
 рассылка · `textbooks` — классы и учебники · `tasks` — задания · `schedule` —
 расписание и «сейчас» · `afterschool` — после школы, язык жестов · `schools` —
 школы, архив, корзина, `RO_ALLOW` · `pioneer-card` — карточка пионера.
@@ -224,3 +224,15 @@
 - Статика — `scripts/check-lazy-pdf.mjs` (`DEBT` пуст, только сокращать);
   живой прогон пяти трактов — `scripts/live-tracts.mjs` (вне гейта).
   Подробности — `docs/journal/pdf-print.md`.
+
+## Ответы пионеров (вариант B, 02.12.2026) — инварианты
+
+- Отдельного раздела «Регистрация учащихся» нет: это вкладка «Ответы» в
+  «Учащихся»; `#registration` → `students` + `studentsTab = 'answers'`.
+  Настройки анкеты (`registrationConfig`) — панель в «Рассылке».
+- Источник истины — карточка пионера. Любой ответ (PDF, ручной ввод,
+  перенос) идёт только через `applyIncomingRegistration()` → совпадение по
+  ФИО — вопрос, иначе новый с `originUnconfirmed: true` (временно
+  `otherCongregation`); пометку снимает `saveCard` с `origin`.
+- Регистрация без `convertedToStudentId` — «не разобрано», карточку
+  молча не заводит. Живой прогон — `scripts/live-pioneer-answers.mjs`.

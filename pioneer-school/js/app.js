@@ -29,12 +29,15 @@ function esc(value) {
   return self.CWEscape.html(value);
 }
 
-const ROUTES = ['dashboard', 'anketa', 'assignment', 'registration', 'substitutes', 'students',
+const ROUTES = ['dashboard', 'anketa', 'assignment', 'substitutes', 'students',
   'dispatch', 'textbooks', 'tasks', 'schedule', 'afterschool', 'signlanguage', 'backup',
   'docsarchive'];
 const DEFAULT_ROUTE = 'dashboard';
 
 function showRoute(route) {
+  // «Регистрация учащихся» с 02.12.2026 — вкладка «Ответы» раздела
+  // «Учащиеся» (вариант B); старые ссылки #registration ведут туда.
+  if (route === 'registration') { studentsTab = 'answers'; route = 'students'; }
   // Неизвестный маршрут (устаревшая ссылка, чужой #hash, опечатка) раньше
   // прятал все экраны и не показывал ни одного — пользователь видел пустую
   // страницу без объяснения. Теперь неизвестное имя откатывается на дашборд.
@@ -113,7 +116,6 @@ async function renderRouteInner(route) {
     case 'dashboard': return renderDashboard();
     case 'anketa': return renderAnketa();
     case 'assignment': return renderAssignment();
-    case 'registration': return renderRegistration();
     case 'substitutes': return renderSubstitutes();
     case 'students': return renderStudents();
     case 'dispatch': return renderDispatch();

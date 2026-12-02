@@ -101,6 +101,7 @@ jobs:
       - run: node scripts/live-congress-dialogs.mjs
       - run: node scripts/live-docs-dialogs.mjs
       - run: node scripts/live-pioneer-dialogs.mjs
+      - run: node scripts/live-pioneer-answers.mjs
       - run: node scripts/live-ios-icon.mjs
       - run: node scripts/live-pioneer-task-letters.mjs
 
