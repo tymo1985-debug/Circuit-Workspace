@@ -30,7 +30,7 @@ const tr_ = t;
  *
  * Справочник не приехал или ещё не прочитан — список ровно прежний.
  */
-function directoryCongregations(){
+export function directoryCongregations(){
   try{
     let D=self.CWDirectory;
     if(!D||!D.ready)return[];

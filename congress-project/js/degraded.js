@@ -31,6 +31,7 @@ const MUTATING_IDS = [
   'directoryBtn', 'matchDirectoryBtn', 'speakersBtn', 'typesBtn',
   'saveListBtn', 'clearListBtn', 'sortListBtn', 'collectListBtn',
   'collectProfilesBtn', 'saveProfilesBtn', 'lsApplyBtn',
+  'dlAddBtn', 'dlCollectBtn', 'dlUndoBtn',
   // Настройки конгресса и писем (пишут в store.st.settings)
   'saveCongressSettingsBtn', 'congressSettingsBtn', 'letterSettingsBtn',
   'resetLetterBtn', 'composerSaveBtn', 'composerEditBtn',
@@ -71,6 +72,7 @@ const MUTATING_DYNAMIC_SELECTORS = [
   '#congressList [data-addc]',
   '#congressList [data-delseries]',
   '#congressList [data-linkseries]',
+  '#dlRows [data-act]',            // переименовать / удалить / добавить значение справочника
 ];
 
 const MUTATING_FIELD_SELECTORS = [

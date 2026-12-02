@@ -1,33 +1,56 @@
 // Auto-generated module: directories.js
-import { $ } from "./dom.js";
+import { $, dialog } from "./dom.js";
 import { renderLists } from "./render.js";
 import { S, addList, save, store } from "./state.js";
 import { clean, esc } from "./utils.js";
+import { DIR_MODES } from "./dir-logic.js";
+import { listChangedOutside, renderListView, resetListView } from "./dir-list.js";
 import { t } from "./i18n.js";
 
 export function openList(mode){
   store.listMode=mode;
-  let s=S(),map={groups:["congregations",t("cong.btn.groups"),"group"],speakers:["speakers",t("cong.btn.speakers"),"speaker"],types:["assignmentTypes",t("cong.field.type"),"type"],kinds:["assignmentKinds",t("cong.field.interview_show"),"kind"]}[mode];
-  $("#listTitle").textContent=map[1];
-  $("#listHint").textContent=t("cong.hint.list_values");/* Сверка со справочником имеет смысл только для собраний: докладчиков,
-   типов и видов заданий общий справочник не знает. */{
-     let b=$("#matchDirectoryBtn");
-     if(b)b.hidden=mode!=="groups"
-   }
-   $("#listEditor").value=clean(s[map[0]]).join("\n");
-   renderListPreview();
-   $("#listDialog").showModal()
-   }
+  let map={groups:"cong.btn.groups",speakers:"cong.btn.speakers",types:"cong.field.type",kinds:"cong.field.interview_show"};
+  $("#listTitle").textContent=t(map[mode]);
+  $("#listHint").textContent=t("cong.hint.list_values");
+  /* Сверка со справочником имеет смысл только для собраний: докладчиков,
+     типов и видов заданий общий справочник не знает. */
+  $("#matchDirectoryBtn").hidden=mode!=="groups";
+  /* «Типы / виды» — одна кнопка раздела, внутри окна переключатель. */
+  let tabs=$("#dlTabs");
+  tabs.hidden=mode!=="types"&&mode!=="kinds";
+  tabs.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mode===mode)));
+  resetListView();
+  showTextView(false);
+  renderListView();
+  if(!$("#listDialog").open)$("#listDialog").showModal()
+}
+/* Текстовый режим — прежний редактор: одна строка — одно значение. */
+export function showTextView(on){
+  $("#dlListView").hidden=on;
+  $("#dlTextView").hidden=!on;
+  $("#dlModeBtn").textContent=t(on?"cong.dl.list_mode":"cong.dl.text_mode");
+  if(on){
+    $("#listEditor").value=clean(S()[DIR_MODES[store.listMode].list]).join("\n");
+    $("#listEditor").dataset.orig=$("#listEditor").value;
+    renderListPreview()
+  }
+}
+export async function toggleTextView(){
+  let toText=!$("#dlListView").hidden;
+  if(!toText&&$("#listEditor").value!==$("#listEditor").dataset.orig&&!(await dialog.confirm(t("cong.dl.confirm_leave_text"))))return;
+  showTextView(toText);
+  if(!toText)renderListView()
+}
 export function renderListPreview(){
   let a=clean($("#listEditor").value.split(/\n/));
   $("#listPreview").innerHTML=a.slice(0,60).map(x=>`<span class="chip">${esc(x)}</span>`).join("")
 }
 export function saveList(){
-  let key={groups:"congregations",speakers:"speakers",types:"assignmentTypes",kinds:"assignmentKinds"}[store.listMode];
-  S()[key]=clean($("#listEditor").value.split(/\n/));
+  S()[DIR_MODES[store.listMode].list]=clean($("#listEditor").value.split(/\n/));
   save();
   renderLists();
-  $("#listDialog").close()
+  showTextView(false);
+  listChangedOutside()
 }
 export function collectList(){
   let fld={groups:"group",speakers:"speaker",types:"type",kinds:"kind"}[store.listMode];
@@ -60,7 +83,8 @@ export function saveProfiles(){
   addList("speakers",S().speakerProfiles.map(p=>p.name));
   renderLists();
   save();
-  $("#speakerProfilesDialog").close()
+  $("#speakerProfilesDialog").close();
+  if($("#listDialog").open)listChangedOutside()
 }
 export function collectProfiles(){
   let lines=(S().speakerProfiles||[]).map(profileLine);

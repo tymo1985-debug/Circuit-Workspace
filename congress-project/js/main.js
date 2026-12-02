@@ -1,7 +1,8 @@
 // Auto-generated module: main.js
 import { exportAllData, openBackup } from "./backup.js";
 import { applyLinkSeries, createNew, createSeries, openCongressSettings, openNew, openNewSeries, saveCongressSettings } from "./congress.js";
-import { collectList, collectProfiles, openList, openProfiles, renderListPreview, saveList, saveProfiles } from "./directories.js";
+import { collectList, collectProfiles, openList, openProfiles, renderListPreview, saveList, saveProfiles, toggleTextView } from "./directories.js";
+import { bindListView, collectIntoList } from "./dir-list.js";
 import { $, $$, dialog } from "./dom.js";
 import { init as initI18n, t } from "./i18n.js";
 import { allLetters, copyComposerText, openLetter, openLettersMode, printLetter, renderLetters, saveComposerToArchive, toggleComposerEdit, openDocsArchive } from "./letters.js";
@@ -90,7 +91,15 @@ $("#letterSettingsBtn").onclick=()=>{
   $("#letterSettingsDialog").showModal()
 };
 $("#directoryBtn").onclick=()=>openList("groups");
-$("#speakersBtn").onclick=openProfiles;
+$("#speakersBtn").onclick=()=>openList("speakers");
+$("#openProfilesBtn").onclick=openProfiles;
+$("#dlModeBtn").onclick=toggleTextView;
+$("#dlCollectBtn").onclick=collectIntoList;
+$("#dlTabs").onclick=e=>{
+  let b=e.target.closest("[data-mode]");
+  if(b)openList(b.dataset.mode)
+};
+bindListView();
 $("#typesBtn").onclick=()=>openList("types");
 $("#saveProfilesBtn").onclick=saveProfiles;
 $("#collectProfilesBtn").onclick=collectProfiles;

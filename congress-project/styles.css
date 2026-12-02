@@ -2368,3 +2368,31 @@ body.cong-empty #congressSettingsBtn { display: none }
    его значок без класса .icon сжимался до нуля под общим `button
    { padding: 10px 24px }` модуля — у кнопки 48px на содержимое оставалось 0. */
 .md-topbar-v2 .md-icon-btn { padding: 0 }
+
+/* Справочник списком (шаг 1 «Справочники», 02.12.2026) */
+.dl-tabs,.dl-filters{display:flex;gap:6px;flex-wrap:wrap}
+.dl-tabs{margin-bottom:12px}
+.dl-bar{display:flex;gap:8px;align-items:center}
+.dl-bar input{flex:1;min-width:0}
+.dl-filters{margin:10px 0}
+.dl-filter{background:transparent;border:1px solid var(--md-outline-variant);color:var(--md-on-surface-variant);border-radius:var(--md-radius-sm);padding:6px 12px;font:500 12px/16px var(--md-font-family);min-height:32px}
+.dl-filter[aria-pressed="true"]{background:var(--md-primary);color:var(--md-on-primary);border-color:var(--md-primary)}
+.dl-tabs[hidden],.dl-undo[hidden],.dl-foot [hidden],#dlListView[hidden],#dlTextView[hidden]{display:none}
+.dl-rows{border:1px solid var(--md-outline-variant);border-radius:12px;max-height:52vh;overflow:auto}
+.dl-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px 6px 14px;min-height:48px;border-bottom:1px solid var(--md-outline-variant)}
+.dl-row:last-child{border-bottom:0}
+.dl-row:hover{background:var(--md-surface-container-high)}
+.dl-val{overflow-wrap:anywhere}
+.dl-meta{margin-left:auto;display:flex;align-items:center}
+.dl-cnt{font-size:12px;color:var(--md-on-surface-variant);white-space:nowrap}
+.dl-tag{font-size:11px;line-height:16px;padding:2px 8px;border-radius:var(--md-radius-sm);background:var(--md-surface-container-high);color:var(--md-on-surface-variant);white-space:nowrap}
+.dl-tag--shared{background:var(--md-secondary-container);color:var(--md-on-secondary-container)}
+.dl-tag--warn{background:var(--md-error-container);color:var(--md-on-error-container)}
+.dl-acts{display:flex;gap:2px}
+.dl-row--edit{padding:6px 8px}
+.dl-row--edit .dl-edit{flex:1;min-width:0}
+.dl-empty{padding:14px;margin:0}
+.dl-undo{display:flex;align-items:center;gap:12px;margin-top:10px;padding:8px 8px 8px 14px;border-radius:var(--md-radius-sm);background:var(--md-inverse-surface,#313033);color:var(--md-inverse-on-surface,#f4eff4)}
+.dl-undo button{margin-left:auto}
+.dl-foot{justify-content:flex-start;flex-wrap:wrap}
+@media (max-width:680px){.dl-meta{margin-left:0;width:100%;order:3}.dl-acts{margin-left:auto}.dl-rows{max-height:none}}
