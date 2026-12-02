@@ -46,3 +46,7 @@
   `js/dir-list.js` — окно списком, своя полоса «Отменить» (из модального окна
   тост body не нажать). Значения общего справочника собраний — только чтение.
   Прогон — `scripts/live-congress-dirlist.mjs`.
+- **Поле выбора (4.58.0):** `<input data-combo="speakers|groups|types|kinds">` +
+  источники в `js/combo.js` поверх общего `shared/combobox.js` (`CWCombobox`,
+  делегирование на document, список вставляется в открытый `<dialog>`).
+  Выбор порождает `input` + `change`. Прогон — `scripts/live-congress-combo.mjs`.

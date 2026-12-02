@@ -28,7 +28,7 @@ const ASSETS=['./','./index.html','./styles.css','./manifest.json','./favicon-32
 '../shared/fonts/noto-sans-latin-400-italic.woff2','../shared/fonts/noto-sans-latin-ext-400-italic.woff2','../shared/fonts/noto-sans-cyrillic-400-italic.woff2',
 '../shared/fonts/noto-sans-latin-700-italic.woff2','../shared/fonts/noto-sans-latin-ext-700-italic.woff2','../shared/fonts/noto-sans-cyrillic-700-italic.woff2',
 './js/main.js','./js/mobile.js','./js/screens.js','./js/doclang-chip.js',
-'./js/topbar-menu.js','./js/state.js','./js/render.js','./js/degraded.js','./js/tasks.js','./js/congress.js','./js/directories.js','./js/dir-logic.js','./js/dir-list.js',
+'./js/topbar-menu.js','./js/state.js','./js/render.js','./js/degraded.js','./js/tasks.js','./js/congress.js','./js/directories.js','./js/dir-logic.js','./js/dir-list.js','./js/combo.js',
 './js/archive-logic.js','./js/archive-congress.js','./js/letters.js','./js/batch-pdf.js','./js/plan.js','./js/plan-fit.js','./js/printing.js','./js/backup.js',
 './js/utils.js','./js/dom.js','./js/icons.js','./js/i18n.js','./js/matching.js',
 // Локализация: словарь модуля и общий слой хаба. Без них офлайн-запуск
@@ -45,7 +45,7 @@ const ASSETS=['./','./index.html','./styles.css','./manifest.json','./favicon-32
   '../shared/archive.js',
   '../shared/serviceyear.js',
   '../shared/directory.js',
-  '../shared/escape.js','../shared/dates.js','../shared/doclang.js','../shared/docsview.js','../shared/i18n/common.js','../shared/dialog.js','../shared/version.js','../shared/summary.js','../shared/errors.js',
+  '../shared/escape.js','../shared/dates.js','../shared/doclang.js','../shared/docsview.js','../shared/i18n/common.js','../shared/dialog.js','../shared/combobox.js','../shared/version.js','../shared/summary.js','../shared/errors.js',
   '../shared/update.js'];
 
 self.CWOfflineCheck.listen('congress-project',APP_VERSION,CACHE,ASSETS);

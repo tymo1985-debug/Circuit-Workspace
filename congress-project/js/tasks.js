@@ -150,10 +150,11 @@ export function drawParts(ps){
   ps.forEach((p,i)=>{
     let d=document.createElement("div");
     d.className="epart";
-    d.innerHTML=`<input class="epart__name" list="speakerDatalist" value="${esc(p.name)}" placeholder="${esc(t("cong.ph.participant_name"))}"><input class="epart__cong" list="congregationDatalist" value="${esc(p.congregation)}" placeholder="${esc(t("cong.ph.participant_congregation"))}"><input class="epart__phone" type="tel" inputmode="tel" value="${esc(p.phone||"")}" placeholder="${esc(t("cong.ph.participant_phone"))}"><button type="button" class="danger icon-btn epart__del" title="${esc(t("cong.title.delete_participant"))}" aria-label="${esc(t("cong.title.delete_participant"))}">${icon("trash")}</button>`;
+    d.innerHTML=`<input class="epart__name" data-combo="speakers" value="${esc(p.name)}" placeholder="${esc(t("cong.ph.participant_name"))}"><input class="epart__cong" data-combo="groups" value="${esc(p.congregation)}" placeholder="${esc(t("cong.ph.participant_congregation"))}"><input class="epart__phone" type="tel" inputmode="tel" value="${esc(p.phone||"")}" placeholder="${esc(t("cong.ph.participant_phone"))}"><button type="button" class="danger icon-btn epart__del" title="${esc(t("cong.title.delete_participant"))}" aria-label="${esc(t("cong.title.delete_participant"))}">${icon("trash")}</button>`;
     let nameInput=d.children[0],congInput=d.children[1];
     nameInput.onchange=()=>{
-      let prof=(S().speakerProfiles||[]).find(x=>x.name===nameInput.value);
+      let nm=nameInput.value.trim().toLowerCase();
+      let prof=nm&&(S().speakerProfiles||[]).find(x=>String(x.name||"").trim().toLowerCase()===nm);
       if(prof&&!congInput.value)congInput.value=prof.congregation||""
     };
     d.querySelector("button").onclick=()=>{

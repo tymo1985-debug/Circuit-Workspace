@@ -62,7 +62,13 @@
   обязан показать его: с «Историей изменений» — `CWParked.announceHistory`,
   без неё — `CWParked.offerChoice` (`shared/parked.js`).
 
-## 6. Живой прогон
+## 6. Поле выбора
+
+`combobox.js` (`CWCombobox`) — замена `<datalist>`: поле с `data-combo`,
+источник — `CWCombobox.register(name, { items, onCreate })`. Список живёт в
+ближайшем открытом `<dialog>` (top layer). Подключён в Конгрессах.
+
+## 7. Живой прогон
 
 Правка `shared/*` — единственный случай, когда **хаб тоже прогоняется вживую**,
 а не только изменённые модули. Полный гейт обязателен.

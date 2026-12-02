@@ -3,6 +3,7 @@ import { exportAllData, openBackup } from "./backup.js";
 import { applyLinkSeries, createNew, createSeries, openCongressSettings, openNew, openNewSeries, saveCongressSettings } from "./congress.js";
 import { collectList, collectProfiles, openList, openProfiles, renderListPreview, saveList, saveProfiles, toggleTextView } from "./directories.js";
 import { bindListView, collectIntoList } from "./dir-list.js";
+import { registerCombos } from "./combo.js";
 import { $, $$, dialog } from "./dom.js";
 import { init as initI18n, t } from "./i18n.js";
 import { allLetters, copyComposerText, openLetter, openLettersMode, printLetter, renderLetters, saveComposerToArchive, toggleComposerEdit, openDocsArchive } from "./letters.js";
@@ -100,6 +101,7 @@ $("#dlTabs").onclick=e=>{
   if(b)openList(b.dataset.mode)
 };
 bindListView();
+registerCombos();
 $("#typesBtn").onclick=()=>openList("types");
 $("#saveProfilesBtn").onclick=saveProfiles;
 $("#collectProfilesBtn").onclick=collectProfiles;

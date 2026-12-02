@@ -48,11 +48,7 @@ export function renderLists(){
   s.congregations=clean(s.congregations);
   s.speakers=clean(s.speakers.concat((s.speakerProfiles||[]).map(p=>p.name)));
   s.assignmentTypes=clean(s.assignmentTypes);
-  s.assignmentKinds=clean(s.assignmentKinds);
-  $("#congregationDatalist").innerHTML=clean(s.congregations.concat(directoryCongregations())).map(x=>`<option value="${esc(x)}"></option>`).join("");
-  $("#speakerDatalist").innerHTML=s.speakers.map(x=>`<option value="${esc(x)}"></option>`).join("");
-  $("#typeDatalist").innerHTML=s.assignmentTypes.map(x=>`<option value="${esc(x)}"></option>`).join("");
-  $("#kindDatalist").innerHTML=s.assignmentKinds.map(x=>`<option value="${esc(x)}"></option>`).join("")
+  s.assignmentKinds=clean(s.assignmentKinds)
 }
 export function render(){
   archiveRender();

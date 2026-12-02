@@ -14,7 +14,7 @@
  * и при подключении через importScripts() в service worker'е — поэтому один
  * и тот же файл можно безопасно подключать в обоих местах.
  */
-self.CW_VERSION = '0.47.50';
+self.CW_VERSION = '0.47.51';
 
 /**
  * Реестр модулей хаба.
@@ -35,15 +35,15 @@ self.CW_VERSION = '0.47.50';
 // module.<id>.title (shared/i18n/common.js) и существует ровно там —
 // в одном месте и для плитки хаба, и для шапки самого модуля.
 self.CW_MODULES = {
-  'congress-project': { title: 'Конгрессы', version: '4.57.0', worker: 'congress-project/service-worker.js' },
+  'congress-project': { title: 'Конгрессы', version: '4.58.0', worker: 'congress-project/service-worker.js' },
   'circuit-planner':  { title: 'Клиндарий', version: '9.127.0', worker: 'circuit-planner/sw.js' },
-  'pioneer-school':   { title: 'Школа пионеров', version: '1.39.1', worker: 'pioneer-school/sw.js' },
-  'appointments':     { title: 'Назначения', version: '5.7.18', worker: 'appointments/sw.js' },
-  'documents':        { title: 'Документы и данные', version: '1.16.18', worker: 'documents/sw.js' },
+  'pioneer-school':   { title: 'Школа пионеров', version: '1.39.2', worker: 'pioneer-school/sw.js' },
+  'appointments':     { title: 'Назначения', version: '5.7.19', worker: 'appointments/sw.js' },
+  'documents':        { title: 'Документы и данные', version: '1.16.19', worker: 'documents/sw.js' },
   /* Журнал — J1–J9 завершены; J-Final держит security/session-инварианты,
      интеграции и финальную приёмку. Правила — journal/AGENTS.md. */
-  'journal':          { title: 'Журнал', version: '0.31.21', worker: 'journal/sw.js' },
+  'journal':          { title: 'Журнал', version: '0.31.22', worker: 'journal/sw.js' },
   /* Архив — шаг A2 трека «Архив» (05.10.2026): страница просмотра конвертов
      служебных годов и конгрессов. Правила — archive/AGENTS.md. */
-  'archive':          { title: 'Архив', version: '0.5.18', worker: 'archive/sw.js' },
+  'archive':          { title: 'Архив', version: '0.5.19', worker: 'archive/sw.js' },
 };
