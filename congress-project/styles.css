@@ -611,6 +611,14 @@ dialog {
 .modal-head h2 {
   margin: 0
 }
+/* Шапка окна (заголовок + «Закрыть») остаётся сверху при прокрутке длинного
+   окна — прокручивается сам <dialog>, к нему шапка и липнет (03.12.2026). */
+dialog > .modal > .modal-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--md-surface-container-high)
+}
 .settings-dialog-body, .directory-editor {
   padding: 14px
 }
@@ -1297,7 +1305,13 @@ dialog {
   }
   .modal, .letter-modal, .wide-modal, .small-modal, .template-modal, .edit-task-modal {
     width: 100%;
-    min-width: 0;
+    min-width: 0
+  }
+  /* Потолок высоты — только у окна задания: у него своя прокрутка внутри
+     (.edit-task-modal__scroll). У остальных прокручивается сам <dialog>, и
+     92vh лишь обрывал .modal посреди длинного списка — липкая шапка ниже
+     этой границы уезжала вместе с ним (03.12.2026). */
+  .edit-task-modal {
     max-height: 92vh
   }
   .et-row--top, .et-row--two, .et-row--three {
