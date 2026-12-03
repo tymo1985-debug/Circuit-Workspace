@@ -568,6 +568,13 @@ dialog {
   border: 0;
   border-radius: var(--md-radius-xl);
   padding: 0;
+  /* Фон самого <dialog> = фон .modal. На ≤680px .modal ограничена
+     max-height:92vh без overflow, а длинный список справочника (.dl-rows,
+     max-height:none) вылезает за неё; прокручивается сам <dialog> с UA-фоном
+     Canvas (белый) — получалась лиловая «плашка» поверх белого хвоста
+     (03.12.2026). Одинаковый фон убирает шов при любом переполнении. */
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface);
   box-shadow: var(--md-elevation-3)
 }
 .modal, .letter-modal {
