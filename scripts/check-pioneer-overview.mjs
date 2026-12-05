@@ -12,6 +12,9 @@
  *  3. Фильтры списка: «ждём ответа», «без класса», «не указано» — особые
  *     значения; ошибка в одном из них прячет пионера из списка.
  *  4. Экран не пишет в базу мимо Students: автораспределение — через setClass.
+ *  5. Вариант B (05.12.2026): чек-лист этапа = те же условия, что «по данным»;
+ *     ручная отметка (реестр stageManual) закрывает этап, «Отчёт» — никогда;
+ *     своё название школы заменяет «Школа N», пустое — возвращает его.
  */
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -42,7 +45,7 @@ const ok = (name, cond, extra) => { console.log((cond ? '  ✓ ' : '  ✗ ') + n
     vm.runInContext(readFileSync(join(PS, f), 'utf8'), ctx, { filename: f });
   }
   await ctx.DB.ready();
-  const { Students, Dispatch, Registration, PioneerHistory, PSOverview } = ctx;
+  const { Students, Dispatch, Registration, PioneerHistory, PSOverview, Schools } = ctx;
   await Students.getColumns();
   const add = (id, last, { values = {}, ...extra } = {}, opts) => Students.save({ id, classId: null, values: { lastName: last, firstName: 'И', ...values }, origin: 'branchList', status: 'invited', textbookLanguages: ['ru'], ...extra }, opts);
   const get = async (id) => (await Students.list()).find((s) => s.id === id);
@@ -130,6 +133,26 @@ const ok = (name, cond, extra) => { console.log((cond ? '  ✓ ' : '  ✗ ') + n
   r = PSOverview.stages({ ...base, anketa: { proposedLocations: [{}] }, substitutes: [{}], assignment: { startDate: '2027-03-02', location: 'Прага' }, students: classed, groups: sentAll, classes, taskProgress: tasksDone, school: { completed: true } });
   ok('завершённая школа — текущего нет', r.current === null && r.stages[7].state === 'done');
   ok('у каждого этапа есть раздел для кнопки', PSOverview.STAGES.every((k) => PSOverview.STAGE_ROUTE[k]));
+
+  console.log('2b. Чек-лист и ручное закрытие (вариант B)');
+  r = PSOverview.stages({ ...base, anketa: { proposedLocations: [{}] } });
+  ok('подготовка: место ✓, заместители ✗', r.stages[0].checks.map((c) => c.key + ':' + c.ok).join() === 'prep_locations:true,prep_subs:false', JSON.stringify(r.stages[0].checks));
+  ok('у каждого этапа есть проверки', r.stages.every((st) => st.checks.length > 0));
+  r = PSOverview.stages({ ...base, anketa: { proposedLocations: [{}] }, manual: { prep: '2026-12-05T08:00:00Z' } });
+  ok('ручная отметка закрывает этап, текущий — следующий', r.stages[0].state === 'done' && r.stages[0].manual && !r.stages[0].auto && r.current === 'assignment', r.current);
+  r = PSOverview.stages({ ...base, anketa: { proposedLocations: [{}] }, substitutes: [{}], manual: { prep: '2026-12-05T08:00:00Z' } });
+  ok('по данным закрыт — ручная отметка не показывается', r.stages[0].auto && r.stages[0].manual === null);
+  r = PSOverview.stages({ ...base, manual: { report: '2026-12-05T08:00:00Z' } });
+  ok('«Отчёт филиалу» вручную не закрывается', r.stages[7].state !== 'done' && r.stages[7].manual === null);
+  const sch = Schools.current();
+  await Schools.setStageManual(sch.id, 'prep', '2026-12-05T08:00:00Z');
+  ok('отметка хранится в реестре', (Schools.current().stageManual || {}).prep === '2026-12-05T08:00:00Z');
+  await Schools.setStageManual(sch.id, 'prep', null);
+  ok('снятие отметки убирает поле', !('stageManual' in Schools.current()));
+  await Schools.setTitle(sch.id, '  Sangerhausen   декабрь ');
+  ok('своё название заменяет «Школа N»', Schools.label(Schools.current()) === 'Sangerhausen декабрь', Schools.label(Schools.current()));
+  await Schools.setTitle(sch.id, '');
+  ok('пустое название — снова «Школа N»', Schools.label(Schools.current()).startsWith('ps.school.label') && !('title' in Schools.current()));
 
   console.log('3. Общий список');
   const s2 = await Students.list();

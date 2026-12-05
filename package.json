@@ -2,7 +2,9 @@
   "name": "circuit-workspace",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22 <25" },
+  "engines": {
+    "node": ">=22 <25"
+  },
   "scripts": {
     "test": "node scripts/check-all.mjs",
     "test:smoke": "node scripts/live-run.mjs",
@@ -14,11 +16,11 @@
     "test:release": "npm test && npm run test:smoke && npm run test:update && npm run test:device && npm run test:template && npm run test:csp && node scripts/live-planner-dialogs.mjs && node scripts/live-congress-dialogs.mjs && node scripts/live-docs-dialogs.mjs && node scripts/live-pioneer-dialogs.mjs && node scripts/live-pioneer-answers.mjs && node scripts/live-ios-icon.mjs && node scripts/live-pioneer-task-letters.mjs"
   },
   "devDependencies": {
-    "acorn": "8.18.0",
-    "acorn-walk": "8.3.5",
-    "fake-indexeddb": "6.2.5",
-    "jsdom": "29.1.1",
-    "jspdf": "4.2.1",
+    "acorn": "^8.18.0",
+    "acorn-walk": "^8.3.5",
+    "fake-indexeddb": "^6.2.5",
+    "jsdom": "^29.1.1",
+    "jspdf": "^4.2.1",
     "playwright": "1.63.0",
     "playwright-core": "1.63.0"
   }

@@ -1,8 +1,13 @@
 // overview.js — Ф4 «Обзор» (15.11.2026): этапы школы и общий список.
 //
 // ЭТАПЫ (решение Алекса — «автоматически по данным»): этап закрыт, когда это
-// видно из данных; текущий — первый незакрытый. Ручных отметок и новых полей
-// нет. Этап «Задания» (Ф6) готов, когда все 18 заданий заполнены в каждом классе.
+// видно из данных; текущий — первый незакрытый. Этап «Задания» (Ф6) готов,
+// когда все 18 заданий заполнены в каждом классе.
+// ЧЕК-ЛИСТ и РУЧНОЕ ЗАКРЫТИЕ (вариант B, 05.12.2026): у этапа — список проверок
+// (checks); «по данным» = все проверки пройдены. Этап можно закрыть вручную
+// с подтверждением: отметка — поле реестра школы stageManual { [key]: ISO },
+// передаётся сюда как input.manual. «Отчёт филиалу» вручную не закрывается —
+// он закрыт, когда школа завершена.
 // Функции чистые: экран собирает данные и передаёт их сюда (проверка —
 // scripts/check-pioneer-overview.mjs).
 //
@@ -16,12 +21,18 @@ const PSOverview = {
     answers: 'dispatch', classes: 'textbooks', tasks: 'tasks', report: 'afterschool'
   },
   WAITING: ['invited', 'letterSent'],
+  // Этапы, которые нельзя закрыть вручную.
+  NO_MANUAL: ['report'],
   COMING: ['willCome', 'attended'],
 
   /**
    * input: { anketa, substitutes, assignment, students, groups, orphans,
-   *          classes, orderQty, school, taskProgress: { done, total } }
-   * → { stages: [{ key, n, state: done|current|todo|later, data }], current }
+   *          classes, orderQty, school, taskProgress: { done, total },
+   *          manual: { [key]: ISO } }
+   * → { stages: [{ key, n, state: done|current|todo|later, data, checks,
+   *               auto, manual }], current }
+   *   checks: [{ key, ok }] — подпись 'ps.stage.check.<key>';
+   *   auto — закрыт по данным; manual — ISO ручной отметки или null.
    */
   stages(input) {
     const students = input.students || [];
@@ -36,22 +47,35 @@ const PSOverview = {
     const locations = (anketa.proposedLocations || []).length;
     const subs = (input.substitutes || []).length;
 
+    const tp = input.taskProgress || {};
     const raw = {
-      prep: { done: locations > 0 && subs > 0, data: { locations, subs } },
+      prep: {
+        checks: [{ key: 'prep_locations', ok: locations > 0 }, { key: 'prep_subs', ok: subs > 0 }],
+        data: { locations, subs }
+      },
       assignment: {
-        done: !!(assignment.startDate && String(assignment.location || '').trim()),
+        checks: [
+          { key: 'assignment_dates', ok: !!assignment.startDate },
+          { key: 'assignment_location', ok: !!String(assignment.location || '').trim() }
+        ],
         data: { start: assignment.startDate || '', end: assignment.endDate || '', location: assignment.location || '' }
       },
       list: {
-        done: students.length > 0,
+        checks: [{ key: 'list_students', ok: students.length > 0 }],
         data: { total: students.length, outside: students.filter((s) => s.origin && s.origin !== 'branchList').length }
       },
       dispatch: {
-        done: withInvitees.length > 0 && withInvitees.every((g) => g.sent),
+        checks: [
+          { key: 'dispatch_groups', ok: withInvitees.length > 0 },
+          { key: 'dispatch_sent', ok: withInvitees.length > 0 && withInvitees.every((g) => g.sent) }
+        ],
         data: { sent: withInvitees.filter((g) => g.sent).length, total: withInvitees.length, orphans: (input.orphans || []).length }
       },
       answers: {
-        done: students.length > 0 && responded.length === students.length,
+        checks: [
+          { key: 'answers_students', ok: students.length > 0 },
+          { key: 'answers_all', ok: students.length > 0 && responded.length === students.length }
+        ],
         data: {
           responded: responded.length,
           total: students.length,
@@ -62,22 +86,29 @@ const PSOverview = {
         }
       },
       classes: {
-        done: classes.length > 0 && coming.length > 0 && unclassed.length === 0,
+        checks: [
+          { key: 'classes_any', ok: classes.length > 0 },
+          { key: 'classes_coming', ok: coming.length > 0 },
+          { key: 'classes_all', ok: coming.length > 0 && unclassed.length === 0 }
+        ],
         data: { classes: classes.length, unclassed: unclassed.length, order: Number(input.orderQty) || 0 }
       },
       tasks: {
-        done: !!(input.taskProgress && input.taskProgress.total && input.taskProgress.done === input.taskProgress.total),
-        data: { done: (input.taskProgress || {}).done || 0, total: (input.taskProgress || {}).total || 0 }
+        checks: [{ key: 'tasks_all', ok: !!(tp.total && tp.done === tp.total) }],
+        data: { done: tp.done || 0, total: tp.total || 0 }
       },
-      report: { done: !!(input.school && input.school.completed), data: {} }
+      report: { checks: [{ key: 'report_completed', ok: !!(input.school && input.school.completed) }], data: {} }
     };
+    const manualMap = input.manual || {};
 
     let current = null;
     const stages = this.STAGES.map((key, i) => {
       const r = raw[key];
-      let state = r.later ? 'later' : (r.done ? 'done' : 'todo');
+      const auto = r.checks.every((c) => c.ok);
+      const manual = !auto && !this.NO_MANUAL.includes(key) && manualMap[key] ? String(manualMap[key]) : null;
+      let state = r.later ? 'later' : (auto || manual ? 'done' : 'todo');
       if (state === 'todo' && !current) { state = 'current'; current = key; }
-      return { key, n: i + 1, state, data: r.data };
+      return { key, n: i + 1, state, data: r.data, checks: r.checks, auto, manual };
     });
     return { stages, current };
   },

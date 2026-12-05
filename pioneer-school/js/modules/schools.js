@@ -35,7 +35,16 @@ const Schools = {
   current() { return DB.currentSchool(); },
   isReadOnly() { return DB.isReadOnly(); },
 
-  label(school) { return school ? T('ps.school.label', { n: school.number }) : ''; },
+  // Своё название (вариант B, 05.12.2026) заменяет «Школа N» везде в
+  // интерфейсе; номер и год остаются служебными (реестр, previousInvites).
+  label(school) {
+    if (!school) return '';
+    const title = String(school.title || '').trim();
+    return title || T('ps.school.label', { n: school.number });
+  },
+
+  // «№ 3 / 2026» — служебная строка рядом со своим названием.
+  serviceLabel(school) { return school ? T('ps.school.service', { n: school.number, year: school.year }) : ''; },
 
   stateLabel(school) {
     if (this.isTrashed(school)) return T('ps.school.state.trashed');
@@ -124,6 +133,37 @@ const Schools = {
     school.language = lang;
     await DB.saveSchools(list);
     return school;
+  },
+
+  // Своё название: пустая строка — снова «Школа N». Разрешено и завершённой
+  // школе: это подпись в реестре, а не данные школы.
+  async setTitle(schoolId, title) {
+    const list = DB.schools();
+    const school = list.find((s) => s.id === schoolId);
+    if (!school) return null;
+    const clean = String(title || '').replace(/\s+/g, ' ').trim().slice(0, this.TITLE_MAX);
+    if (clean) school.title = clean; else delete school.title;
+    await DB.saveSchools(list);
+    return { ...school };
+  },
+  TITLE_MAX: 80,
+
+  // Ручное закрытие этапа (вариант B, 05.12.2026): stageManual { [key]: ISO }.
+  // at = null — снять отметку. Завершённая школа — только чтение.
+  async setStageManual(schoolId, key, at) {
+    const list = DB.schools();
+    const school = list.find((s) => s.id === schoolId);
+    if (!school) return null;
+    if (school.completed) {
+      const error = new Error(T('ps.school.readonly_error'));
+      error.code = 'PS_READONLY';
+      throw error;
+    }
+    const map = { ...(school.stageManual || {}) };
+    if (at) map[key] = at; else delete map[key];
+    if (Object.keys(map).length) school.stageManual = map; else delete school.stageManual;
+    await DB.saveSchools(list);
+    return { ...school };
   },
 
   // ---------- Архив и корзина (27.11.2026) ----------
