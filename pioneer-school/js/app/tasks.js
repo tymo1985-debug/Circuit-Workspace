@@ -26,11 +26,47 @@ function taskTeacherLabel(letter) {
 }
 
 async function taskContext() {
-  const [library, all, classes, students, assignment, times] = await Promise.all([
-    PSTasks.library(), PSTasks.assignments(), PSClasses.list(), Students.list(), Assignment.get(), PSSchedule.times()
+  const [library, all, classes, students, assignment, times, issued] = await Promise.all([
+    PSTasks.library(), PSTasks.assignments(), PSClasses.list(), Students.list(), Assignment.get(), PSSchedule.times(), taskIssued()
   ]);
   const days = PSSchedule.build(assignment.startDate || '', times, taskSchoolLang());
-  return { library, all, classes, students, assignment, days };
+  return { library, all, classes, students, assignment, days, issued };
+}
+
+/** Выданные письма-задания текущей школы из общего архива документов:
+    Map «<classId>:<no>» → последний снимок (идея 01.12.2026 — показать учёт,
+    который taskLetterSnapshot уже пишет). Без архива — пустая карта. */
+async function taskIssued() {
+  const map = new Map();
+  if (!Letters.archiveAvailable()) return map;
+  const school = Letters.currentSchoolId();
+  const rows = await CWDocs.listAll({ module: Letters.MODULE });
+  for (const row of rows) {
+    const ref = row.ref || {};
+    if (ref.entity !== 'task' || !ref.id) continue;
+    const tag = row.data && row.data._school;
+    if (tag && school && tag !== school) continue;
+    if (!map.has(ref.id)) map.set(ref.id, row); // listAll — от новых к старым
+  }
+  return map;
+}
+
+/** Чип «выдано 12.12» у задания; состав изменился после выдачи — предупреждение. */
+function taskIssuedChip(row, names) {
+  if (!row) return '';
+  let date = '';
+  try { date = new Date(row.lastAt || row.createdAt).toLocaleDateString(document.documentElement.lang || 'ru', { day: '2-digit', month: '2-digit' }); } catch (e) { date = ''; }
+  const changed = String(row.entityTitle || '') !== names.join(', ');
+  return `<span class="ps-chip ${changed ? 'ps-chip--warn' : 'ps-chip--ok'}">✉ ${esc(T(changed ? 'ps.task.issued_changed' : 'ps.task.issued', { date }))}</span>`;
+}
+
+/** «Поделиться» с файлом (идея 01.12.2026): только где браузер принимает PDF. */
+function taskCanShare() {
+  try {
+    const nav = navigator;
+    if (typeof nav.share !== 'function' || typeof nav.canShare !== 'function' || typeof File !== 'function') return false;
+    return !!nav.canShare({ files: [new File(['%PDF'], 'probe.pdf', { type: 'application/pdf' })] });
+  } catch (e) { return false; }
 }
 
 /** «Практ. 1 · Вт, 02.02 · 13:00–14:25» */
@@ -132,6 +168,9 @@ function renderTaskDistribution(ctx, cls) {
   const lang = taskSchoolLang();
   const dayOpt = (v, label, cur) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(label)}</option>`;
 
+  // Перерисовка после выбора/выдачи не должна сворачивать открытые задания.
+  const open = new Set(Array.from(box.querySelectorAll('.ps-task-slot[open]')).map((d) => d.dataset.no));
+  const share = taskCanShare();
   box.innerHTML = ctx.library.map((t) => {
     const slot = PSTasks.slot(ctx.all, cls.id, t.no);
     const res = PSTasks.resolve(t, slot, ctx.days);
@@ -148,9 +187,10 @@ function renderTaskDistribution(ctx, cls) {
       if (cur && !byId.has(cur)) opts.push(`<option value="${esc(cur)}" selected>${esc(allById.has(cur) ? Students.fullName(allById.get(cur)) : '?')}</option>`);
       return `<label><span>${esc(T(i === 0 ? 'ps.task.role.main' : 'ps.task.role.helper'))}</span><select class="td-person" data-no="${t.no}" data-i="${i}">${opts.join('')}</select></label>`;
     }).join('');
-    return `<details class="ps-task-slot">
+    const issued = taskIssuedChip(ctx.issued.get(cls.id + ':' + t.no), names);
+    return `<details class="ps-task-slot" data-no="${t.no}" ${open.has(String(t.no)) ? 'open' : ''}>
       <summary><b>${esc(T('ps.task.short', { n: t.no }))}</b> <span>${esc(names.join(' + ') || '—')}</span>
-        <span class="ps-task-slot__meta">${esc(when)}</span> ${chips}</summary>
+        <span class="ps-task-slot__meta">${esc(when)}</span> ${chips} ${issued}</summary>
       ${txt.title ? `<p class="hint">${esc(txt.title)}${txt.fallback ? ' · ' + esc(T('ps.task.fallback', { lang: Students.languageName(txt.lang) })) : ''}</p>` : `<p class="hint">${esc(T('ps.task.no_text'))}</p>`}
       <p class="hint">${esc(T('ps.task.rule_label', { rule: T('ps.task.rule.' + t.rule) }))}</p>
       <div class="ps-task-row">${pickers}</div>
@@ -161,7 +201,7 @@ function renderTaskDistribution(ctx, cls) {
         <label><span>${esc(T('ps.task.f.signer'))}</span><select class="td-signer" data-no="${t.no}">
           ${PSTasks.SIGNERS.map((w) => dayOpt(w, taskSignerLabel(cls, w, ctx.assignment), PSTasks.signerOf(slot, res))).join('')}</select></label>
       </div>
-      <div class="btn-row"><button type="button" class="md-btn md-btn-tonal td-letter" data-no="${t.no}" data-ro-allow ${slot.people.length ? '' : 'disabled'}>${esc(T('ps.task.letter'))}</button></div>
+      <div class="btn-row"><button type="button" class="md-btn md-btn-tonal td-letter" data-no="${t.no}" data-ro-allow ${slot.people.length ? '' : 'disabled'}>${esc(T('ps.task.letter'))}</button>${share ? `<button type="button" class="md-btn md-btn-outlined td-share" data-no="${t.no}" data-ro-allow ${slot.people.length ? '' : 'disabled'}>${esc(T('ps.task.share'))}</button>` : ''}</div>
     </details>`;
   }).join('');
 
@@ -186,6 +226,7 @@ function renderTaskDistribution(ctx, cls) {
   $all('.td-teacher', box).forEach((s) => { s.onchange = () => update(Number(s.dataset.no), (slot) => { slot.teacher = s.value || null; }); });
   $all('.td-signer', box).forEach((s) => { s.onchange = () => update(Number(s.dataset.no), (slot) => { slot.signer = s.value || null; }); });
   $all('.td-letter', box).forEach((b) => { b.onclick = () => taskIssueLetter(cls, Number(b.dataset.no)); });
+  $all('.td-share', box).forEach((b) => { b.onclick = () => taskShareLetter(cls, Number(b.dataset.no)); });
 }
 
 // ---------- ПИСЬМА-ЗАДАНИЯ (30.11.2026) ----------
@@ -261,33 +302,70 @@ async function taskBuildLetter(ctx, cls, t) {
   return { doc, p, filename: PSTaskLetter.filename(p, T('ps.task.letter_file')), text: PSTaskLetter.plainText(p), cls, t, who };
 }
 
-/** Учёт выданного — только письмо с именами (пустое никому не выдано). */
-function taskLetterSnapshot(r) {
-  if (r.p.blank || !r.cls) return;
-  Letters.snapshotFor({
+/** Учёт выданного — только письмо с именами (пустое никому не выдано).
+    reason: 'print' — скачан PDF, 'send' — ушёл через «Поделиться». */
+function taskLetterSnapshot(r, reason) {
+  if (r.p.blank || !r.cls) return Promise.resolve(null);
+  return Letters.snapshotFor({
     templateId: 'ps-task-letter', context: 'school.task.letter',
     title: T('ps.task.letter_title', { n: r.t.no }), lang: r.p.lang, format: 'text', subject: '',
     body: r.text,
     data: { task: r.t.no, classId: r.cls.id, signer: r.who }
-  }, { entity: 'task', id: r.cls.id + ':' + r.t.no, title: (r.p.people || []).join(', ') }, 'print', false);
+  }, { entity: 'task', id: r.cls.id + ':' + r.t.no, title: (r.p.people || []).join(', ') }, reason || 'print', false);
+}
+
+/** Собрать письмо одного задания; ошибки показывает сам → r или null. */
+async function taskPrepareLetter(cls, no) {
+  if (!(await PSPdf.ensure('taskletter'))) return null;
+  const ctx = await taskContext();
+  const t = ctx.library.find((x) => x.no === no);
+  if (!t) return null;
+  let r;
+  try { r = await taskBuildLetter(ctx, cls, t); } catch (error) {
+    Dlg.alert(T('ps.app.pdf_failed', { error: error.message }));
+    return null;
+  }
+  if (r.abort) return null;
+  if (r.error) { Dlg.alert(T(r.error)); return null; }
+  return r;
 }
 
 async function taskIssueLetter(cls, no) {
-  if (!(await PSPdf.ensure('taskletter'))) return;
-  const ctx = await taskContext();
-  const t = ctx.library.find((x) => x.no === no);
-  if (!t) return;
-  let r;
-  try { r = await taskBuildLetter(ctx, cls, t); } catch (error) {
-    return void Dlg.alert(T('ps.app.pdf_failed', { error: error.message }));
-  }
-  if (r.abort) return;
-  if (r.error) return void Dlg.alert(T(r.error));
+  const r = await taskPrepareLetter(cls, no);
+  if (!r) return;
   try { r.doc.save(r.filename); } catch (error) {
     return void Dlg.alert(T('ps.app.pdf_failed', { error: error.message }));
   }
   taskStatus(r.p.fallback ? T('ps.task.letter_fallback', { lang: Students.languageName(r.p.schoolLang) }) : T('ps.task.letter_done', { file: r.filename }));
-  taskLetterSnapshot(r);
+  await taskLetterSnapshot(r, 'print');
+  if (!r.p.blank) renderTasks();
+}
+
+/** «Поделиться» письмом: PDF вложением в почту/WhatsApp/Telegram.
+    iOS Safari теряет жест нажатия, пока собирается PDF (NotAllowedError) —
+    тогда второе нажатие в окне «Письмо готово» (как с копией в хабе). */
+async function taskShareLetter(cls, no) {
+  const r = await taskPrepareLetter(cls, no);
+  if (!r) return;
+  let file;
+  try { file = new File([r.doc.output('blob')], r.filename, { type: 'application/pdf' }); } catch (error) {
+    return void Dlg.alert(T('ps.app.pdf_failed', { error: error.message }));
+  }
+  const share = () => navigator.share({ files: [file], title: r.filename });
+  try {
+    await share();
+  } catch (error) {
+    if (error && error.name === 'AbortError') return;
+    if (!error || error.name !== 'NotAllowedError') return void Dlg.alert(T('ps.app.pdf_failed', { error: error ? error.message : '' }));
+    if (!(await Dlg.confirm(T('ps.task.share_again'), { okLabel: T('ps.task.share') }))) return;
+    try { await share(); } catch (again) {
+      if (again && again.name === 'AbortError') return;
+      return void Dlg.alert(T('ps.app.pdf_failed', { error: again ? again.message : '' }));
+    }
+  }
+  taskStatus(T('ps.task.shared', { file: r.filename }));
+  await taskLetterSnapshot(r, 'send');
+  renderTasks();
 }
 
 /** «Скачать все письма»: ZIP, отдельный PDF на каждое задание
@@ -319,7 +397,8 @@ async function taskDownloadAll(cls) {
   } catch (error) {
     return void Dlg.alert(T('ps.task.zip_failed', { error: error.message }));
   }
-  built.forEach(taskLetterSnapshot);
+  await Promise.all(built.map((r) => taskLetterSnapshot(r, 'print')));
+  renderTasks();
   const fb = built.find((r) => r.p.fallback);
   taskStatus(T('ps.task.zip_done', { n: built.length }) + (fb ? ' ' + T('ps.task.letter_fallback', { lang: Students.languageName(fb.p.schoolLang) }) : ''));
 }

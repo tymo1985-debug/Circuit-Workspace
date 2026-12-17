@@ -104,6 +104,35 @@ ok('PDF: A4, шрифт Noto Sans встроен', /MediaBox \[0 0 595\.2\d* 841
 await page.waitForTimeout(500);
 const snap = await page.evaluate(async () => (await CWDocs.listAll({ module: 'pioneer-school' })).filter((d) => d.context === 'school.task.letter').map((d) => d.body));
 ok('снимок в архиве выданных: участники, подпись, контакты', snap.length === 1 && /Новак Анна, Новак Мария/.test(snap[0]) && /Иван Петров/.test(snap[0]) && /ivan@example\.com/.test(snap[0]) && /\+420 600 000 000/.test(snap[0]));
+const chip1 = () => page.locator('.ps-task-slot[data-no="1"] summary .ps-chip', { hasText: '✉' });
+ok('отметка «выдано» у задания 1, раскрытое задание не свернулось', /выдано \d\d\.\d\d/.test(await chip1().textContent()) && await page.evaluate(() => document.querySelector('.ps-task-slot[data-no="1"]').open));
+ok('у невыданного задания 2 отметки нет', await page.locator('.ps-task-slot[data-no="2"] summary .ps-chip', { hasText: '✉' }).count() === 0);
+
+console.log('\n3a. «Поделиться» письмом (17.12.2026)');
+ok('без Web Share кнопки нет', await page.locator('.td-share').count() === 0);
+await page.evaluate(async () => {
+  window.__shared = [];
+  let first = true;
+  navigator.canShare = (d) => !!(d && d.files && d.files.length);
+  // первый вызов — как iOS, у которого жест истёк, пока собирался PDF
+  navigator.share = async (d) => {
+    if (first) { first = false; const e = new Error('gesture'); e.name = 'NotAllowedError'; throw e; }
+    window.__shared.push({ name: d.files[0].name, type: d.files[0].type, size: d.files[0].size });
+  };
+  await renderTasks();
+});
+ok('кнопка «Поделиться» есть', await page.locator('.td-share[data-no="1"]').count() === 1);
+const shareDialogs = dialogs.length;
+await page.click('.td-share[data-no="1"]');
+await page.waitForFunction(() => window.__shared.length === 1, null, { timeout: 20000 });
+const shared = await page.evaluate(() => window.__shared[0]);
+ok('после отказа жеста — окно «Письмо готово» и второе нажатие', dialogs.slice(shareDialogs).some((d) => d.type === 'confirm' && /Письмо готово/.test(d.message)));
+ok('отправлен PDF письма', shared.type === 'application/pdf' && /Задание 01 — Новак Анна\.pdf/.test(shared.name) && shared.size > 10000, JSON.stringify(shared));
+await page.waitForTimeout(500);
+const reasons = await page.evaluate(async () => (await CWDocs.listAll({ module: 'pioneer-school' })).filter((d) => d.context === 'school.task.letter').map((d) => (d.reasons || [d.reason]).join(',')));
+ok('учёт: то же письмо, причина «send» добавлена', reasons.length === 1 && /send/.test(reasons[0]) && /print/.test(reasons[0]), reasons.join(' | '));
+ok('статус: письмо отправлено', /Письмо отправлено/.test(await page.locator('#task-status').textContent()));
+
 await page.selectOption('.td-signer[data-no="1"]', 'me');
 await page.waitForTimeout(400);
 ok('выбор «Я» запоминается у места', await page.evaluate(async () => { const c = (await PSClasses.list())[0]; return PSTasks.slot(await PSTasks.assignments(), c.id, 1).signer; }) === 'me');
@@ -121,6 +150,16 @@ ok('ZIP: пустые письма по номерам', /Задание 02\.pdf
 const ask = dialogs.slice(zipDialogs).find((d) => d.type === 'confirm');
 ok('заранее перечислено неготовое задание 1', !!ask && /Задание 1:/.test(ask.message) && /отправител/.test(ask.message), ask && ask.message);
 ok('статус: 17 писем', /17/.test(await page.locator('#task-status').textContent()));
+
+console.log('\n5. Состав изменился после выдачи');
+await page.evaluate(async () => {
+  const c = (await PSClasses.list())[0];
+  const all = await PSTasks.assignments();
+  const slot = PSTasks.slot(all, c.id, 1);
+  await PSTasks.saveAssignments(PSTasks.setSlot(all, c.id, 1, Object.assign({}, slot, { people: slot.people.slice(0, 1) })));
+  await renderTasks();
+});
+ok('отметка предупреждает: состав изменился', /состав изменился/.test(await chip1().textContent()) && await chip1().evaluate((el) => el.classList.contains('ps-chip--warn')));
 
 ok('ошибок на странице нет', errors.length === 0, errors.slice(0, 3).join(' | '));
 await browser.close();
