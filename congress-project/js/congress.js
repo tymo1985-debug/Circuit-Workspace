@@ -24,9 +24,17 @@ export function createSeries(){
   renderCongresses();
   openNew(s.id)
 }
+// Служебное название по умолчанию: «Серия · Место · Дата» из того, что
+// заполнено; ничего не заполнено — «Новый конгресс».
+export function autoCongressName(seriesId,place,date){
+  let s=seriesId?(store.st.series||[]).find(x=>x.id===seriesId):null;
+  return[s?.name,String(place||"").trim(),fmt(date)].map(x=>String(x||"").trim()).filter(Boolean).join(" · ")||t("cong.msg.new_congress")
+}
 export function openNew(presetSeriesId){
   let a=A();
-  $("#newCongressName").value=a?a.name+t("cong.msg.copy_suffix"):t("cong.msg.new_congress");
+  // Служебное название не подставляется: пустое поле → autoCongressName()
+  // при создании (решение Алекса 20.12.2026).
+  $("#newCongressName").value="";
   $("#newCongressPlace").value=a?.place||"";
   $("#newCongressDate").value=a?.date||"";
   $("#newCongressMode").value=a?"copyEmptyPeople":"demo";
@@ -42,7 +50,7 @@ else if(m==="copyFull"&&a)t=a.tasks.map(x=>cloneTask(x,"full"));
 else if(m==="copyEmptyPeople"&&a)t=a.tasks.map(x=>cloneTask(x,"emptyPeople"));
 else if(m==="demo")t=demo();
 let letterFields=(m==="copyFull"||m==="copyEmptyPeople"||m==="copyLinked")&&a?{rehearsalDate:a.rehearsalDate,rehearsalTime:a.rehearsalTime,recordingDeadline:a.recordingDeadline,responseDeadline:a.responseDeadline}:null;
-newC($("#newCongressName").value||"Новый конгресс",$("#newCongressPlace").value,$("#newCongressDate").value,t,seriesId,letterFields);
+newC($("#newCongressName").value.trim()||autoCongressName(seriesId,$("#newCongressPlace").value,$("#newCongressDate").value),$("#newCongressPlace").value,$("#newCongressDate").value,t,seriesId,letterFields);
 render();
 $("#newCongressDialog").close()
 }
