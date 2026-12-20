@@ -59,3 +59,9 @@
   программы). Кириллица WtCy* — **только по контуру** из `js/pdf-glyphs.js`
   (генерируется `scripts/build-congress-pdf-glyphs.mjs`, руками не править);
   код символа ключом быть не может. Разбор — `docs/journal/pdf-print.md`.
+- **Поиск на jw.org (4.61.0):** `js/jw-search.js`, `#jwSearchDialog`; только
+  районные (`CA-brpgm`, `CA-copgm`). Странице разрешён один внешний адрес —
+  `b.jw-cdn.org` (список, только чтение; `PAGE_CONNECT` в
+  `scripts/check-csp.mjs`). PDF с `cfp2.jw-cdn.org` CORS не отдаёт — только
+  ссылка, скачанный файл идёт через «Выбрать файл».
+

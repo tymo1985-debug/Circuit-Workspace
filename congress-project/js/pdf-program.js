@@ -104,9 +104,11 @@ export function parseCode(text) {
   const m = CODE_RE.exec(String(text || ""));
   if (!m) return null;
   const yy = +m[2];
+  // У районных — служебный год (27 = 2026/27), у региональных — календарный
+  // (CO-pgm26 = 2026; проверено по jw.org 20.12.2026).
   return {
     code: m[0], series: m[1], lang: LANG_CODES[m[3]] || null, langLetter: m[3],
-    year: "20" + String(yy - 1).padStart(2, "0") + "/20" + String(yy).padStart(2, "0"),
+    year: /^CO-/.test(m[1]) ? "20" + String(yy).padStart(2, "0") : "20" + String(yy - 1).padStart(2, "0") + "/20" + String(yy).padStart(2, "0"),
     ...(KINDS[m[1]] || { kind: null, sessions: null, days: null }),
   };
 }
@@ -305,4 +307,33 @@ export function checkParsed(meta, items, lines) {
   const unk = lines.filter(l => l.status === "unknown").length;
   if (unk) push("err", "cong.pdf.chk.unrecognized", { n: unk });
   return out;
+}
+
+// ── Поиск программок на jw.org (этап 3) ────────────────────────────────────
+// Список публикаций jw.org отдаёт с CORS — его читаем; сами PDF сервер файлов
+// чужим сайтам не отдаёт (проверено вживую 20.12.2026), поэтому приложение
+// даёт ссылку, а скачанный файл выбирается обычным «Выбрать файл».
+// Только районные конгрессы: региональный организует филиал (решение Алекса).
+export const JW_API = "https://b.jw-cdn.org/apis/pub-media/GETPUBMEDIALINKS";
+export const JW_SERIES = ["CA-brpgm", "CA-copgm"];
+/* Языки jw.org. Распознаются (таблица контуров, LANG_CODES) пока RU/UK/DE —
+   в окне поиска только они; en/pl — для полноты таблицы языков. */
+export const LETTER_OF = { ru: "U", uk: "K", en: "E", pl: "P", de: "X" };
+/* Коды служебных лет: текущий и следующий (сентябрь — начало года). */
+export function serviceYearCodes(date) {
+  const d = date || new Date();
+  const y = d.getFullYear() % 100, sy = d.getMonth() >= 8 ? y + 1 : y;
+  return [sy, sy + 1];
+}
+export const yearLabel = yy => "20" + String(yy - 1).padStart(2, "0") + "/" + String(yy).padStart(2, "0");
+export const jwQueryUrl = (pub, L) => `${JW_API}?pub=${encodeURIComponent(pub)}&langwritten=${encodeURIComponent(L)}&output=json&fileformat=PDF&alllangs=0`;
+export const jwFinderUrl = (pub, L) => `https://www.jw.org/finder?wtlocale=${encodeURIComponent(L)}&pub=${encodeURIComponent(pub)}`;
+/* Основная программка из ответа jw.org: файл ровно «<код>_<язык>.pdf»;
+   варианты для отдельных стран («…_s-Is_U.pdf») не берутся. */
+export function pickMainPdf(json, pub, L) {
+  const list = (json && json.files && json.files[L] && json.files[L].PDF) || [];
+  const want = "/" + (pub + "_" + L + ".pdf").toLowerCase();
+  const f = list.find(x => String(x && x.file && x.file.url || "").toLowerCase().endsWith(want));
+  if (!f || !/^https:\/\//.test(f.file.url)) return null;
+  return { title: String(f.title || pub), url: f.file.url, size: +f.filesize || 0, date: String(f.file.modifiedDatetime || f.modifiedDatetime || "").slice(0, 10) };
 }

@@ -19,6 +19,7 @@ import { addTask, checkProgram, drawParts, duplicateCurrent, getParts, initEtTog
 import { openMatchReport } from "./matching.js";
 import { initMobile } from "./mobile.js";
 import { initPdfImport } from "./pdf-import.js";
+import { initJwSearch, openJwSearch } from "./jw-search.js";
 import { initMenu } from "./topbar-menu.js";
 import { addMin, clean, clone, id, isLetterable, isSection, today, tv } from "./utils.js";
 
@@ -69,6 +70,7 @@ export function bind(){
   initDocLangChips();
   initMenu("#congressMoreBtn","#congressMoreMenu");
   initMenu("#printMenuBtn","#printMenu");
+  initMenu("#importPdfBtn","#importPdfMenu");
   initMenu("#duplicateMenuBtn","#duplicateMenu");
 // Дублирующее меню — первый .md-menu внутри native <dialog>. Escape на
 // открытом <dialog> закрывает его нативно как часть действия по умолчанию
@@ -155,6 +157,8 @@ $("#addTaskBtn").onclick=()=>addTask(store.sel,false);
 $("#addSectionBtn").onclick=()=>addTask(store.sel,true);
 $("#checkProgramBtn").onclick=checkProgram;
 initPdfImport();
+initJwSearch();
+$("#importPdfJwBtn").onclick=openJwSearch;
 $("#lettersPrintAllBtn").onclick=allLetters;
 $("#lettersMarkAllBtn").onclick=()=>{
 if(!A())return;

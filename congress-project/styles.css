@@ -2526,3 +2526,47 @@ body.cong-empty #congressSettingsBtn { display: none }
     gap: 4px
   }
 }
+/* Поиск программок на jw.org (4.61.0). */
+.jw-search__bar {
+  padding: 14px 14px 8px
+}
+.jw-search #jwStatus {
+  margin: 0 14px 8px
+}
+.jw-finder {
+  margin: 6px 0 0;
+  padding-left: 18px
+}
+.jw-results {
+  padding: 0 14px 8px
+}
+.jw-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-top: 1px solid var(--md-outline-variant)
+}
+.jw-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere
+}
+.jw-row__meta {
+  font-size: 12px;
+  color: var(--md-on-surface-variant)
+}
+.jw-row__open {
+  flex: 0 0 auto;
+  text-decoration: none
+}
+@media (max-width: 680px) {
+  .jw-row {
+    flex-direction: column;
+    align-items: stretch
+  }
+}
+

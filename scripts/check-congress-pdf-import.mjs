@@ -14,7 +14,7 @@
  *   • автопроверки: порядок времени, номер песни, число сессий по типу.
  */
 import { GLYPHS } from '../congress-project/js/pdf-glyphs.js';
-import { parseProgram, pageLines, parseCode, resolveType, UNKNOWN } from '../congress-project/js/pdf-program.js';
+import { parseProgram, pageLines, parseCode, resolveType, UNKNOWN, pickMainPdf, serviceYearCodes, yearLabel, jwQueryUrl, JW_SERIES } from '../congress-project/js/pdf-program.js';
 import { pathHash } from '../congress-project/js/pdf-extract.js';
 
 let fails = 0;
@@ -159,6 +159,21 @@ ok(rr.lines.every(l => !l.unknown), 'RU: нераспознанные буквы
 // 6. Справочник типов: значение пользователя важнее базового.
 ok(resolveType('series', ['Симпозиум']) === 'Симпозиум' && resolveType('series', []) === 'Серія промов', 'resolveType');
 ok(parseCode('x CO-pgm27-U y')?.days === 3 && parseCode('CA-brpgm27-U').lang === 'ru', 'parseCode');
+ok(parseCode('CO-pgm26-K').year === '2026' && parseCode('CA-copgm27-K').year === '2026/2027', 'год: региональный — календарный, районный — служебный');
+
+// 7. Поиск на jw.org (4.61.0): только районные, только основная программка.
+ok(JW_SERIES.join() === 'CA-brpgm,CA-copgm', 'в поиске только районные конгрессы');
+ok(serviceYearCodes(new Date(2026, 11, 20)).join() === '27,28' && serviceYearCodes(new Date(2026, 7, 31)).join() === '26,27', 'служебный год: сентябрь — начало');
+ok(yearLabel(27) === '2026/27', 'yearLabel');
+ok(jwQueryUrl('CA-brpgm27', 'U').startsWith('https://b.jw-cdn.org/apis/pub-media/GETPUBMEDIALINKS?pub=CA-brpgm27&langwritten=U&'), 'адрес запроса — тот, что разрешён в CSP');
+const jw = { files: { U: { PDF: [
+  { title: 'Вариант', filesize: 1, file: { url: 'https://cfp2.jw-cdn.org/a/x/1/o/CA-brpgm27_s-Is_U.pdf' } },
+  { title: 'Основная', filesize: 62613, file: { url: 'https://cfp2.jw-cdn.org/a/y/1/o/CA-brpgm27_U.pdf', modifiedDatetime: '2026-04-14 08:20:14' } },
+] } } };
+const main = pickMainPdf(jw, 'CA-brpgm27', 'U');
+ok(main && main.title === 'Основная' && main.date === '2026-04-14', 'pickMainPdf берёт основную, не вариант страны');
+ok(pickMainPdf({ files: { U: { PDF: [jw.files.U.PDF[0]] } } }, 'CA-brpgm27', 'U') === null && pickMainPdf(null, 'x', 'U') === null, 'только вариант / пустой ответ — ничего');
+ok(pickMainPdf({ files: { U: { PDF: [{ title: 'x', file: { url: 'javascript:alert(1)//CA-brpgm27_U.pdf' } }] } } }, 'CA-brpgm27', 'U') === null, 'ссылка не https — отбрасывается');
 ok(pageLines({ num: 1, glyphs: [] }).length === 0, 'пустая страница');
 
 if (fails) { console.log(`ПРОВАЛ: ${fails}`); process.exit(1); }

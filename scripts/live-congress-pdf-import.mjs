@@ -138,6 +138,37 @@ ok('RU: без замечаний и нераспознанного', (await pag
 ok('RU: ы, ъ, ё в сверке', /Музыка/.test(await page.locator('#pdfImportReview').innerText()) && /объявления/.test(await page.locator('#pdfImportReview').innerText()) && /Сплочённая семья/.test(await page.locator('#pdfImportReview').innerText()));
 await page.evaluate(() => document.getElementById('pdfImportDialog').close());
 
+console.log('\n2б. Поиск на jw.org (ответы jw.org подменены, CSP — настоящая)');
+const seen = [];
+await ctx.route('https://b.jw-cdn.org/**', (route) => {
+  const u = new URL(route.request().url());
+  seen.push(u.searchParams.get('pub') + '-' + u.searchParams.get('langwritten'));
+  if (u.searchParams.get('pub') === 'CA-brpgm27' && u.searchParams.get('langwritten') === 'U') {
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ files: { U: { PDF: [
+      { title: 'Программа районного конгресса 2026/27 (с представителем филиала)', filesize: 62613, file: { url: 'https://cfp2.jw-cdn.org/a/45a1997/1/o/CA-brpgm27_U.pdf', modifiedDatetime: '2026-04-14 08:20:14' } },
+      { title: 'Программа … - Израиль', filesize: 62879, file: { url: 'https://cfp2.jw-cdn.org/a/bcd09c4/1/o/CA-brpgm27_s-Is_U.pdf' } },
+    ] } } }) });
+  }
+  return route.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, body: '' });
+});
+await page.click('#importPdfBtn');
+ok('меню «Из PDF»: файл и jw.org', await page.locator('#importPdfFileBtn').isVisible() && await page.locator('#importPdfJwBtn').isVisible());
+await page.click('#importPdfJwBtn');
+await page.selectOption('#jwLang', 'ru');
+await page.locator('#jwResults .jw-row').first().waitFor({ timeout: 8000 }).catch(() => {});
+const rowsJw = await page.locator('#jwResults .jw-row').count();
+ok('найдена одна основная программка (без варианта страны)', rowsJw === 1 && /CA-brpgm27-U/.test(await page.locator('#jwResults').innerText()), rowsJw);
+ok('ссылка ведёт на PDF jw.org в новой вкладке', (await page.locator('#jwResults a').getAttribute('href')) === 'https://cfp2.jw-cdn.org/a/45a1997/1/o/CA-brpgm27_U.pdf' && (await page.locator('#jwResults a').getAttribute('target')) === '_blank');
+ok('запрошены только районные: 2 серии × 2 года', seen.filter((x) => x.endsWith('-U')).length === 4 && seen.every((x) => /^CA-(br|co)pgm\d\d-/.test(x)), seen.join());
+ok('CSP пропустила запрос к b.jw-cdn.org', !errors.some((e) => /Content Security Policy/.test(e)), errors.join(' | '));
+await page.screenshot({ path: '/tmp/jw-search.png' });
+await ctx.setOffline(true);
+await page.selectOption('#jwLang', 'uk');
+await settle(500);
+ok('без сети — сообщение, без запросов', /Нет сети/.test(await page.locator('#jwStatus').innerText()) && (await page.locator('#jwResults .jw-row').count()) === 0);
+await ctx.setOffline(false);
+await page.evaluate(() => document.getElementById('jwSearchDialog').close());
+
 console.log('\n3. Мобильная ширина');
 await page.setViewportSize({ width: 430, height: 900 });
 await page.setInputFiles('#pdfImportInput', PDF_K);
@@ -148,7 +179,10 @@ ok('окно сверки без горизонтальной прокрутки
 await page.screenshot({ path: '/tmp/pdfimp-430.png' });
 await page.evaluate(() => document.getElementById('pdfImportDialog').close());
 
-ok('консоль без ошибок', errors.length === 0, errors.join(' | '));
+/* jw.org отвечает 400 на ещё не выпущенную программку — браузер сам пишет это
+   в консоль; это ожидаемый ответ «такой публикации нет», не ошибка. */
+const realErrors = errors.filter((e) => !/status of 400/.test(e));
+ok('консоль без ошибок', realErrors.length === 0, realErrors.join(' | '));
 await browser.close();
 server.close();
 console.log(failed ? `\nПРОВАЛ: ${failed}` : '\nOK');

@@ -197,7 +197,7 @@ async function applyImport() {
 }
 
 export function initPdfImport() {
-  const btn = $("#importPdfBtn"), inp = $("#pdfImportInput");
+  const btn = $("#importPdfFileBtn"), inp = $("#pdfImportInput");
   if (!btn || !inp) return;
   btn.onclick = openPdfImport;
   inp.onchange = () => { const f = inp.files && inp.files[0]; if (f) readFile(f); };

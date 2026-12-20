@@ -32,7 +32,8 @@
  *  4. pdf.js вызывается с isEvalSupported:false — иначе он сам пробует
  *     new Function и сыплет нарушениями политики в консоль.
  *
- * Новая внешняя служба (карта, геокодер) — дописать её в POLICY здесь И в
+ * Служба только одной страницы — в PAGE_CONNECT. Новая общая служба (карта,
+ * геокодер) — дописать её в POLICY здесь И в
  * страницах (`node scripts/check-csp.mjs --write` переписывает тег во всех).
  *
  *   node scripts/check-csp.mjs [--write]
@@ -76,7 +77,14 @@ export const PAGES = [
   'archive/index.html',
 ];
 
-const TAG = `<meta http-equiv="Content-Security-Policy" content="${POLICY}">`;
+/* Дополнения одной страницы. Конгрессы (4.61.0, решение Алекса 20.12.2026):
+   список программок с jw.org — только чтение JSON; сами PDF приложение не
+   скачивает (CORS сервера файлов это запрещает, проверено вживую). */
+export const PAGE_CONNECT = {
+  'congress-project/index.html': ['https://b.jw-cdn.org'],
+};
+export const policyFor = (p) => (PAGE_CONNECT[p] || []).reduce((pol, host) => pol.replace(/(connect-src [^;]*)/, `$1 ${host}`), POLICY);
+const tagFor = (p) => `<meta http-equiv="Content-Security-Policy" content="${policyFor(p)}">`;
 const TAG_RE = /<meta\s+http-equiv="Content-Security-Policy"\s+content="[^"]*">\n?/g;
 
 const problems = [];
@@ -85,7 +93,7 @@ const read = (p) => readFileSync(join(ROOT, p), 'utf8');
 if (process.argv.includes('--write')) {
   for (const p of PAGES) {
     let html = read(p).replace(TAG_RE, '');
-    html = html.replace(/<head>\n?/i, (m) => m + (m.endsWith('\n') ? '' : '\n') + TAG + '\n');
+    html = html.replace(/<head>\n?/i, (m) => m + (m.endsWith('\n') ? '' : '\n') + tagFor(p) + '\n');
     writeFileSync(join(ROOT, p), html);
   }
   console.log(`политика записана в ${PAGES.length} страниц`);
@@ -96,7 +104,7 @@ for (const p of PAGES) {
   const html = read(p);
   const tags = html.match(TAG_RE) || [];
   if (tags.length !== 1) { problems.push(`${p}: тегов CSP ${tags.length}, нужен ровно один`); continue; }
-  if (tags[0].trim() !== TAG) problems.push(`${p}: политика отличается от POLICY (запустить с --write)`);
+  if (tags[0].trim() !== tagFor(p)) problems.push(`${p}: политика отличается от POLICY/PAGE_CONNECT (запустить с --write)`);
   const head = html.slice(html.search(/<head>/i) + 6);
   const firstTag = head.match(/<(meta|script|link|style|title|base)\b[^>]*>/i);
   if (!firstTag || !/Content-Security-Policy/.test(firstTag[0])) problems.push(`${p}: CSP не первый тег <head> — то, что выше, ею не покрыто`);

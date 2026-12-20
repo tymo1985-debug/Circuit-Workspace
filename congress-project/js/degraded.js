@@ -27,6 +27,8 @@ const MUTATING_IDS = [
   // Программа и задания
   'addTaskBtn', 'mAddTaskBtn', 'addSectionBtn', 'duplicateTaskBtn', 'duplicateTaskEmptyBtn',
   'duplicateMenuBtn', 'saveEditBtn',
+  // Импорт программы из PDF (4.60.0): замена программы целиком
+  'importPdfBtn', 'pdfImportApplyBtn',
   // Справочники и профили
   'directoryBtn', 'matchDirectoryBtn', 'speakersBtn', 'typesBtn',
   'saveListBtn', 'clearListBtn', 'sortListBtn', 'collectListBtn',
