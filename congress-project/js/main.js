@@ -18,6 +18,7 @@ import { A, KEY, S, adoptTemplates, announceParked, baseSettings, demo, flushNow
 import { addTask, checkProgram, drawParts, duplicateCurrent, getParts, initEtToggles, saveEdit } from "./tasks.js";
 import { openMatchReport } from "./matching.js";
 import { initMobile } from "./mobile.js";
+import { initPdfImport } from "./pdf-import.js";
 import { initMenu } from "./topbar-menu.js";
 import { addMin, clean, clone, id, isLetterable, isSection, today, tv } from "./utils.js";
 
@@ -153,6 +154,7 @@ render()
 $("#addTaskBtn").onclick=()=>addTask(store.sel,false);
 $("#addSectionBtn").onclick=()=>addTask(store.sel,true);
 $("#checkProgramBtn").onclick=checkProgram;
+initPdfImport();
 $("#lettersPrintAllBtn").onclick=allLetters;
 $("#lettersMarkAllBtn").onclick=()=>{
 if(!A())return;

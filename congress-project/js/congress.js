@@ -53,6 +53,7 @@ export function openCongressSettings(){
   $("#csPlace").value=c.place||"";
   $("#csDate").value=c.date||"";
   $("#csTheme").value=c.theme||"";
+  $("#csThemeVerse").value=c.themeVerse||"";
   $("#csLanguage").value=c.language||"";
   $("#csNotes").value=c.notes||"";
   $("#csRehearsalDate").value=c.rehearsalDate||"";
@@ -72,6 +73,7 @@ export function saveCongressSettings(){
   c.place=$("#csPlace").value;
   c.date=$("#csDate").value;
   c.theme=$("#csTheme").value;
+  {let v=$("#csThemeVerse").value.trim();if(v)c.themeVerse=v;else delete c.themeVerse}
   c.language=$("#csLanguage").value;
   c.notes=$("#csNotes").value;
   c.seriesId=$("#csSeries").value||null;

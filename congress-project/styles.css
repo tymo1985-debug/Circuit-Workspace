@@ -2436,3 +2436,93 @@ body.cong-empty #congressSettingsBtn { display: none }
 .sc-hist__row:last-child{border-bottom:0}
 .sc-hist__meta{color:var(--md-on-surface-variant)}
 .sc-hist__date{margin-left:auto;color:var(--md-on-surface-variant);white-space:nowrap}
+/* Импорт программы из PDF (4.60.0): окно сверки «строки PDF ↔ программа». */
+.pdfimp-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 6px 16px;
+  margin: 0;
+  padding: 14px 14px 0
+}
+.pdfimp-facts dt {
+  font-size: 12px;
+  color: var(--md-on-surface-variant)
+}
+.pdfimp-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere
+}
+.pdfimp .check-results {
+  padding-bottom: 0
+}
+.pdfimp-heads,
+.pdfimp-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px
+}
+.pdfimp-heads {
+  padding: 8px 14px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--md-on-surface-variant)
+}
+.pdfimp-review {
+  padding: 0 14px 8px
+}
+.pdfimp-pair {
+  padding: 8px 0;
+  border-top: 1px solid var(--md-outline-variant)
+}
+.pdfimp-line {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 14px
+}
+.pdfimp-tag {
+  flex: 0 0 auto;
+  min-width: 64px;
+  font-size: 11px;
+  color: var(--md-on-surface-variant)
+}
+.pdfimp-line--err,
+.pdfimp-line--err .pdfimp-tag,
+.pdfimp-bad {
+  color: var(--status-critical)
+}
+.pdfimp-line--muted,
+.pdfimp-muted {
+  color: var(--md-on-surface-variant)
+}
+.pdfimp-rec {
+  font-size: 14px
+}
+.pdfimp-rec--section {
+  font-weight: 600
+}
+.pdfimp-rec ul {
+  margin: 4px 0 0;
+  padding-left: 18px
+}
+.pdfimp-meta {
+  font-size: 12px;
+  color: var(--md-on-surface-variant)
+}
+.pdfimp-skipped {
+  padding: 4px 14px 8px
+}
+.pdfimp-skipped summary {
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--md-on-surface-variant)
+}
+@media (max-width: 680px) {
+  .pdfimp-heads {
+    display: none
+  }
+  .pdfimp-pair {
+    grid-template-columns: 1fr;
+    gap: 4px
+  }
+}

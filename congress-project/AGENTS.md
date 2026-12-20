@@ -53,3 +53,9 @@
 - **Карточка докладчика (4.59.0):** `js/speaker-card.js`, `#speakerCardDialog` —
   контакты (`speakerProfiles`) + история заданий; открывается из списка
   докладчиков (`data-act="card"`). Прогон — `scripts/live-congress-speaker-card.mjs`.
+- **Импорт из PDF (4.60.0):** `js/pdf-extract.js` (глифы + отпечаток контура,
+  pdf.js с `disableFontFace`) → `js/pdf-program.js` (чистый разбор и
+  автопроверки) → `js/pdf-import.js` (окно сверки `#pdfImportDialog`, замена
+  программы). Кириллица WtCy* — **только по контуру** из `js/pdf-glyphs.js`
+  (генерируется `scripts/build-congress-pdf-glyphs.mjs`, руками не править);
+  код символа ключом быть не может. Разбор — `docs/journal/pdf-print.md`.

@@ -31,6 +31,7 @@ const ASSETS=['./','./index.html','./styles.css','./manifest.json','./favicon-32
 './js/topbar-menu.js','./js/state.js','./js/render.js','./js/degraded.js','./js/tasks.js','./js/congress.js','./js/directories.js','./js/dir-logic.js','./js/dir-list.js','./js/combo.js','./js/speaker-card.js',
 './js/archive-logic.js','./js/archive-congress.js','./js/letters.js','./js/batch-pdf.js','./js/plan.js','./js/plan-fit.js','./js/printing.js','./js/backup.js',
 './js/utils.js','./js/dom.js','./js/icons.js','./js/i18n.js','./js/matching.js',
+'./js/pdf-import.js','./js/pdf-extract.js','./js/pdf-program.js','./js/pdf-glyphs.js','../shared/vendor/pdf.min.js','../shared/vendor/pdf.worker.min.js',
 // Локализация: словарь модуля и общий слой хаба. Без них офлайн-запуск
 // остался бы без переводов, а js/i18n.js — без CWI18n.
 './i18n/dict.js','../shared/i18n.js',
