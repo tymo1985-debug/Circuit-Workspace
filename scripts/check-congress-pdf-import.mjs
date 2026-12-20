@@ -30,7 +30,7 @@ ok(pathHash([{ cmd: 'moveTo', args: [1, 2] }]) === pathHash([{ cmd: 'save' }, { 
 const inv = {};
 for (const [k, v] of entries) if (!(v in inv)) inv[v] = k;
 const CY = 'WtCyKnollTextMediumMP1BEuw', CYB = 'WtCyKnollTextDemiBoldMP1BEuw', LAT = 'WtKnollTextMedium01', LATB = 'WtKnollTextDemiBold01';
-const ACC = { 'ї': 'і', 'Ї': 'І', 'ü': 'u', 'ö': 'o', 'ä': 'a', 'Ü': 'U', 'Ö': 'O', 'Ä': 'A' };
+const ACC = { 'ї': 'і', 'Ї': 'І', 'ё': 'е', 'Ё': 'Е', 'ü': 'u', 'ö': 'o', 'ä': 'a', 'Ü': 'U', 'Ö': 'O', 'Ä': 'A' };
 function glyphsOf(text, x, y, size, font, out) {
   const cy = /WtCy/.test(font);
   for (const ch0 of text) {
@@ -149,6 +149,12 @@ ok(rd.meta.verse === 'SPRÜCHE 16:20', 'DE стих: ' + rd.meta.verse);
 ok(rd.meta.lang === 'de' && rd.meta.sessions === 2, 'DE язык/сессии');
 ok(rd.items.find(i => i.time === '13:35')?.prefix === 'Öffentlicher Vortrag:', 'DE префикс с умлаутом');
 ok(rd.checks.length === 0, 'DE замечания: ' + JSON.stringify(rd.checks));
+
+// 5а. Русские буквы, которых нет в украинском (образец U, 4.60.1).
+const RU = { pages: [page(2, [[363, 'УТРО', { bold: 1, size: 10 }], [342, 'Музыка', { time: '9:40' }], [321, 'Песня № 37 и объявления', { time: '9:50' }], [301, '«Счастливы живущие в твоём доме!»', { time: '10:00' }]])] };
+const rr = parseProgram(RU);
+ok(rr.items.find(i => i.time === '9:50')?.cls === 'songAnn' && rr.items.find(i => i.time === '9:40')?.cls === 'music', 'RU: ы, ъ в классах пунктов');
+ok(rr.lines.every(l => !l.unknown), 'RU: нераспознанные буквы ' + rr.lines.filter(l => l.unknown).map(l => l.text).join(' | '));
 
 // 6. Справочник типов: значение пользователя важнее базового.
 ok(resolveType('series', ['Симпозиум']) === 'Симпозиум' && resolveType('series', []) === 'Серія промов', 'resolveType');

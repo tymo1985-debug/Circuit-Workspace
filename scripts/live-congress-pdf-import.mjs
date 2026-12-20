@@ -5,8 +5,8 @@
  * Конгрессы 4.60.0: импорт программы из PDF-программки вживую — pdf.js
  * догружается, окно сверки, автопроверки, замена программы с подтверждением,
  * перенос назначения, «Отменить». Образцы PDF в репозитории не хранятся
- * (публикации jw.org): папка задаётся CW_PDF_SAMPLES, в ней CA-copgm27_K.pdf
- * и CA-copgm27_X.pdf. Нет папки — код 2 («не проверено», не успех).
+ * (публикации jw.org): папка задаётся CW_PDF_SAMPLES, в ней CA-copgm27_K.pdf,
+ * CA-copgm27_X.pdf и CA-brpgm27_U.pdf. Нет папки — код 2 («не проверено», не успех).
  *
  *   CW_PDF_SAMPLES=/путь node scripts/live-congress-pdf-import.mjs
  */
@@ -18,8 +18,8 @@ import { onCwDialog } from './lib/cw-dialog.mjs';
 
 const SAMPLES = process.env.CW_PDF_SAMPLES;
 const pick = (re) => SAMPLES && fs.existsSync(SAMPLES) ? fs.readdirSync(SAMPLES).filter((f) => re.test(f)).map((f) => path.join(SAMPLES, f))[0] : null;
-const PDF_K = pick(/copgm27[_-]K\.pdf$/i), PDF_X = pick(/copgm27[_-]X\.pdf$/i);
-if (!PDF_K || !PDF_X) { console.log('ПРОПУЩЕНО: нет образцов (CW_PDF_SAMPLES с CA-copgm27_K.pdf и CA-copgm27_X.pdf)'); process.exit(2); }
+const PDF_K = pick(/copgm27[_-]K\.pdf$/i), PDF_X = pick(/copgm27[_-]X\.pdf$/i), PDF_U = pick(/brpgm27[_-]U\.pdf$/i);
+if (!PDF_K || !PDF_X || !PDF_U) { console.log('ПРОПУЩЕНО: нет образцов (CW_PDF_SAMPLES с CA-copgm27_K.pdf, CA-copgm27_X.pdf, CA-brpgm27_U.pdf)'); process.exit(2); }
 
 const ROOT = process.cwd();
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
@@ -127,6 +127,16 @@ await settle(900);
 tk = await tasks();
 c = await congress();
 ok('«Отменить» — UK-программа и тема вернулись', /Надійся/.test(tk.find((t) => t.time === '10:00').title) && c.theme === 'Щасливий той, хто покладається на Єгову');
+
+console.log('\n2а. RU-программка (CA-brpgm27-U)');
+await page.setInputFiles('#pdfImportInput', PDF_U);
+await page.waitForSelector('#pdfImportDialog[open]', { timeout: 20000 }).catch(() => {});
+await settle(300);
+const factsU = await page.locator('#pdfImportFacts').innerText();
+ok('RU: код, язык, тема', /CA-brpgm27-U/.test(factsU) && /RU/.test(factsU) && /Пусть Иегова будет для тебя самой большой радостью/.test(factsU), factsU);
+ok('RU: без замечаний и нераспознанного', (await page.locator('#pdfImportChecks .issue.err, #pdfImportChecks .issue.warn').count()) === 0 && (await page.locator('.pdfimp-line--err').count()) === 0, await page.locator('#pdfImportChecks').innerText());
+ok('RU: ы, ъ, ё в сверке', /Музыка/.test(await page.locator('#pdfImportReview').innerText()) && /объявления/.test(await page.locator('#pdfImportReview').innerText()) && /Сплочённая семья/.test(await page.locator('#pdfImportReview').innerText()));
+await page.evaluate(() => document.getElementById('pdfImportDialog').close());
 
 console.log('\n3. Мобильная ширина');
 await page.setViewportSize({ width: 430, height: 900 });
