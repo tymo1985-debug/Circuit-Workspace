@@ -1,11 +1,11 @@
 self.CW_RELEASE = {
-  version: '0.47.61',
+  version: '0.47.62',
   changes: [
-    { module: 'congress-project', version: '4.61.2', note: 'Печать плана конгресса снова помещается на одну страницу' },
-    { module: 'pioneer-school', version: '1.41.5', technical: true },
-    { module: 'appointments', version: '5.7.29', technical: true },
-    { module: 'documents', version: '1.16.29', technical: true },
-    { module: 'journal', version: '0.31.32', technical: true },
-    { module: 'archive', version: '0.5.29', technical: true },
+    { module: 'documents', version: '1.16.30', note: 'Предпросмотр: длинный текст больше не выходит за белый лист' },
+    { module: 'congress-project', version: '4.61.3', technical: true },
+    { module: 'pioneer-school', version: '1.41.6', technical: true },
+    { module: 'appointments', version: '5.7.30', technical: true },
+    { module: 'journal', version: '0.31.33', technical: true },
+    { module: 'archive', version: '0.5.30', technical: true },
   ],
 };
