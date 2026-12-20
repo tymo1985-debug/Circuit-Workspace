@@ -1640,6 +1640,12 @@ body.cw-root {
 }
 @media print {
   .md-bottomnav { display: none !important; }
+  /* Резерв 80px под нижнюю панель на бумаге не нужен. Правило выше живёт в
+     @media (max-width: 900px), и при печати Chrome может его применить: лишние
+     80px внизу body выталкивали последнюю строку плана конгресса на вторую
+     страницу, хотя автоподгонка (замер без этого отступа) считала, что план
+     помещается (20.12.2026). */
+  body:has(.md-bottomnav) { padding-bottom: 0 !important; }
 }
 
 /* Final coarse-pointer override: module styles are intentionally loaded after
