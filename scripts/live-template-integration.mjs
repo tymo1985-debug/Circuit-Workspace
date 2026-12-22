@@ -43,9 +43,10 @@ try {
   await page.click('#newTypeTplBtn');
   await page.waitForSelector('#screenEditor:not([hidden])');
   await page.fill('#edArea','LIVE_BODY {{assignment.title}}');
-  await page.locator('#edArea').evaluate(el=>{el.setSelectionRange(0,9);el.focus()});
+  assert.equal(await page.locator('#edArea .ed-var').count(),1,'typed variable must become a block');
+  await page.locator('#edArea').evaluate(el=>{el.focus();getSelection().setBaseAndExtent(el.firstChild,0,el.firstChild,9)});
   await page.locator('#edTextToolbar [data-mark="**"]').dispatchEvent('mousedown');
-  assert.match(await page.inputValue('#edArea'),/^\*\*LIVE_BODY\*\*/);
+  assert.match(await page.locator('#edArea').innerText(),/^\*\*LIVE_BODY\*\*/);
   await page.click('#edSaveBtn');
   /* Ждать именно «Сохранено»: «Сохранение…» появляется сразу, и на медленном
      раннере CI переход на другую страницу обрывал запись в IndexedDB —

@@ -122,7 +122,8 @@
      их на всю ширину, иначе первая полоса (тулбар) заняла бы только левую
      колонку и обрезалась визуально. */
   .ed__main--split > .ed__tabs,
-  .ed__main--split > .ed__toolbar {
+  .ed__main--split > .ed__toolbar,
+  .ed__main--split > .ed-vars {
     grid-column: 1 / -1;
   }
 }
@@ -137,32 +138,22 @@
 .ed__tab[hidden] { display: none; }
 
 /* Строка над областью редактирования: слева форматирование (только html),
-   справа кнопка вставки переменной. Кнопка нужна независимо от режима, а
+   справа кнопка панели переменных. Кнопка нужна независимо от режима, а
    .ed__format скрыта для текстовых шаблонов — поэтому это отдельная строка,
    не часть .ed__format. */
 .ed__toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 .ed__toolbar-spacer { flex: 1 1 auto; }
-/* Защита ЛОКАЛЬНО для Documents (решение 02.09.2026 — не расширять scope на
-   shared/style.css). `.md-menu { display: inline-flex }` (shared/style.css,
-   раздел 5.2a) — авторское CSS-правило, побеждающее браузерный UA-стиль
-   `[hidden]{display:none}` в каскаде независимо от совпадающей специфичности
-   внутри origin (тот же класс бага, что уже был у `.ed-vars` и у
-   `#insertVarBtn` — обнаружено при cleanup последней кнопки, тем же методом:
-   реальный WebKit-рендерер, не jsdom, который здесь давал ложноотрицательный
-   результат). setView() ставит `hidden=true` на `.closest('.md-menu')` вне
-   вкладки «Текст», но без этого правила меню «Вставка» оставалось видимым
-   на Preview/Pages, несмотря на верно выставленный атрибут. */
-.ed__head .md-menu[hidden], .ed__toolbar .md-menu[hidden] { display: none; }
+/* `.md-menu { display: inline-flex }` (shared/style.css, раздел 5.2a) сильнее
+   браузерного `[hidden]`. */
+.ed__head .md-menu[hidden] { display: none; }
 /* Языковое меню растёт ВПРАВО, а не влево (решение 02.09.2026, реальный
    баг найден на скриншоте пользователя). Причина: `.md-menu__panel`
    (shared/style.css) по умолчанию `right:0` — панель растёт влево от
-   правого края триггера, что верно для меню в конце строки (например,
-   «Вставка» в .ed__toolbar). Но #edLangMenu стоит отдельным блоком у
+   правого края триггера, что верно для меню в конце строки. Но #edLangMenu стоит отдельным блоком у
    ЛЕВОГО края страницы (не в конце flex-строки), и рост влево от узкой
    кнопки «UK ▾» уводил панель ~150px за левую границу viewport — видна
    была только тонкая полоска. Fix локален для этого одного меню:
-   `shared/style.css`/общий `.md-menu__panel` не менялись, «Вставка»
-   не затронута. */
+   `shared/style.css`/общий `.md-menu__panel` не менялись. */
 #edLangMenuPanel { left: 0; right: auto; }
 /* Защита ЛОКАЛЬНО для Documents (решение 02.09.2026, найдено финальным
    UX-аудитом). Тот же класс бага: `.md-btn { display:inline-flex }`
@@ -184,7 +175,7 @@
    `hidden = !html` на этом элементе для plain-text шаблонов, но без этого
    правила тулбар форматирования (Ж/К/Ч) всё равно оставался видимым —
    пользователь мог нажимать кнопки, форматирующие скрытый и нерелевантный
-   #edRte, пока реально печатал в видимой textarea (#edArea), не получая
+   #edRte, пока реально печатал в видимом поле #edArea, не получая
    никакого видимого эффекта. Сама логика execCommand()/#edRte не менялась —
    это чистый fix видимости. */
 .ed__format[hidden] { display: none; }
@@ -195,8 +186,9 @@
   border: 1px solid var(--md-outline); border-radius: var(--md-radius-xs);
   background: transparent; color: var(--md-on-surface);
 }
-.ed__area { font: 400 14px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical; }
-.ed__rte { font: var(--cw-paper-font); overflow-wrap: anywhere; }
+/* `pre-wrap`: в текстовом формате переносы и пробелы — часть значения. */
+.ed__area { font: 400 14px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ed__rte { font: var(--cw-paper-font); line-height: 1.7; overflow-wrap: anywhere; }
 .ed__area:focus, .ed__rte:focus { outline: none; border: 2px solid var(--md-primary); }
 .ed__rte div { margin: 0 0 10px; }
 
@@ -223,106 +215,61 @@
 .ed-page .ed-page__text { min-height: 150px; padding: 12px 14px; border: 1px solid var(--md-outline-variant); border-radius: var(--md-radius-xs); }
 .ed-page .ed-page__text:focus { outline: none; border: 2px solid var(--md-primary); }
 
-/* ─── Селектор переменных ───
-   Один <dialog>, одна разметка (см. shared/doc-editor.js #edVarsDialog). Никакого
-   anchored-popover positioning engine: нативный <dialog> центрируется браузером
-   сам, а на mobile мы просто переопределяем его позицию/размер через CSS —
-   тот же DOM, тот же JS, только другая раскладка (решение 01.09.2026).
+/* ─── Блок переменной ───
+   Один вид в панели и в тексте (shared/doc-surface.js). `inline-block`, чтобы
+   рамка не рвалась на переносе строки. */
+.ed-var {
+  display: inline-block; max-width: 100%; margin: 1px 2px; padding: 0 8px;
+  font: 500 14px/22px var(--md-font-family); text-align: left; white-space: normal;
+  background: var(--md-secondary-container); color: var(--md-on-secondary-container);
+  border: 1px solid var(--md-outline); border-radius: var(--md-radius-xs);
+  cursor: grab; touch-action: none; vertical-align: baseline;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+/* В тексте выделение обязано проходить через блок: иначе Safari не удаляет и
+   не копирует фрагмент, в котором он стоит. */
+[data-ed-surface] .ed-var { -webkit-user-select: all; user-select: all; }
+.ed-var:hover { border-color: var(--md-primary); }
+.ed-var:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.ed-var--unknown { background: var(--md-error-container); color: var(--md-on-error-container); border-color: var(--md-error); }
+.ed-var--moving { opacity: .45; }
+.ed-var--ghost {
+  position: fixed; z-index: var(--cw-z-fab); margin: 0; pointer-events: none;
+  transform: translate(10px, 12px); box-shadow: var(--md-elevation-3); cursor: grabbing;
+}
+/* Под пальцем: блок — над местом вставки, чтобы его не закрывать. */
+.ed-var--touch { transform: translate(-50%, -115%); }
+.ed-drop { position: fixed; z-index: var(--cw-z-fab); width: 2px; margin-left: -1px; background: var(--md-primary); pointer-events: none; }
 
-   Desktop: компактное окно ~420px, фиксированная max-height со скроллом
-   внутри списка, а не всего диалога — иначе прокручивался бы вместе с
-   заголовком и полем поиска, что на практике неудобно при длинном списке. */
+/* ─── Панель переменных ───
+   Не диалог: из модального окна нельзя перетащить блок в текст под ним.
+   Прилипает под шапкой, чтобы в длинном письме оставаться под рукой. */
+#edVarsBtn[hidden] { display: none; }
 .ed-vars {
-  width: min(420px, calc(100vw - 32px));
-  max-height: min(600px, calc(100vh - 64px));
-  padding: 0;
+  position: sticky; top: var(--cw-topbar-h); z-index: var(--cw-z-sticky);
+  margin-bottom: 12px; padding: 10px 12px;
+  background: var(--md-surface-container); border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-radius-md);
 }
-/* КРИТИЧНО: display:flex должен жить ТОЛЬКО здесь, под [open]. Раньше он
-   стоял безусловно на базовом .ed-vars (правило выше) — авторский CSS
-   побеждает браузерный UA-стиль `dialog:not([open]){display:none}` в каскаде
-   независимо от точной специфичности внутри origin, поэтому закрытый диалог
-   получал `display:flex` от .ed-vars и никогда не возвращался к `none`:
-   торчал внизу страницы поверх Text/Preview на всех размерах экрана. Правило
-   `:not([open])` ниже — защита на случай, если явный display где-то ещё
-   перекроет UA-стиль повторно. */
-.ed-vars[open] { display: flex; flex-direction: column; }
-.ed-vars:not([open]) { display: none; }
-/* Причина перекрытия (найдено 02.09.2026, после того как background+z-index
-   не решили проблему — см. историю ниже): без явного `flex-shrink:0` на
-   шапке/поиске, при ограниченной `max-height` у `.ed-vars` (что и
-   происходит всегда, когда переменных достаточно много) браузер сжимает
-   ЛЮБОЙ flex-item, у которого есть свободное пространство для сжатия — по
-   умолчанию `flex-shrink:1` у всех. Список (`.ed-vars__list`) со своим
-   `overflow-y:auto` должен был бы забрать себе всё оставшееся пространство,
-   но без явного `flex:1 1 auto` на нём самом сжатие в этом (устаревшем,
-   Qt WebKit) движке распределяется иначе, и шапка/поиск теряют часть
-   визуальной высоты — контент списка визуально наезжает на них. Баг
-   воспроизводился даже БЕЗ скролла, в самом первом кадре, если у диалога
-   мало места: дело не в scroll-behaviour, а в flex-сжатии. Fix: `flex-
-   shrink:0` защищает шапку/поиск от сжатия, `flex:1 1 auto; min-height:0`
-   на списке явно отдаёт ему всё оставшееся пространство — именно он
-   единственный должен сжиматься и скроллиться, ничего больше не менялось
-   в scroll-структуре. Background остаётся — он не вреден и не лишний:
-   защищает от отдельного случая, когда список всё же визуально примыкает
-   вплотную (например, очень узкий диалог на mobile). */
-.ed-vars__head,
-.ed-vars__search { flex-shrink: 0; background: var(--md-surface-container-high); }
-.ed-vars__head {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 16px 16px 8px;
-}
-.ed-vars__head h3 { margin: 0; }
-.ed-vars__search { padding: 0 16px 12px; }
-.ed-vars__list { flex: 1 1 auto; overflow-y: auto; padding: 0 16px 16px; min-height: 0; }
-
-.ed-vars__list h4 {
-  margin: 14px 0 6px; font: 500 12px/16px var(--md-font-family);
-  color: var(--md-on-surface-variant);
-}
-.ed-vars__list h4:first-child { margin-top: 0; }
-.ed-vars__list button {
-  display: block; width: 100%; text-align: left; margin: 4px 0; padding: 8px 10px;
+.ed-vars__head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 8px; }
+.ed-vars__head .ed__hint { margin: 0; }
+.ed-vars__search {
+  flex: 0 1 240px; min-width: 0; padding: 6px 10px; font: 400 14px/20px var(--md-font-family);
   background: var(--md-surface-container-lowest); color: var(--md-on-surface);
-  border: 1px solid var(--md-outline-variant); border-radius: var(--md-radius-xs); cursor: pointer;
-  font-family: inherit;
+  border: 1px solid var(--md-outline); border-radius: var(--md-radius-xs);
 }
-.ed-vars__list button:hover { border-color: var(--md-primary); }
-.ed-vars__list button:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
-.ed-vars__item-label { display: block; font: 400 14px/20px var(--md-font-family); }
-.ed-vars__item-token { display: none; }
+.ed-vars__list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ed-vars__list .ed-var { margin: 0; padding: 3px 10px; }
+.ed-vars__list .ed__hint { margin: 0; }
+.ed-vars__ns { padding: 0 2px 0 8px; font: 500 12px/16px var(--md-font-family); color: var(--md-on-surface-variant); white-space: nowrap; }
+.ed-vars__ns:first-child { padding-left: 0; }
 
-/* Desktop drag (решение 02.09.2026): диалог остаётся модальным через
-   showModal(), но позицию теперь держит JS через inline left/top, а не
-   браузерное центрирование. Нативный <dialog> в модальном режиме уже
-   получает `position:fixed` от UA-стиля с `margin:auto` (центрирование) —
-   здесь `margin:0` снимает центрирование, оставляя `position:fixed` по сути
-   тем же самым, только с координатами под нашим управлением
-   (shared/doc-editor.js: applyVarsDialogPos()/bindVarsDialogDrag()).
-   Порог — 1201px, тот же самый `isWide()`, что уже определяет desktop/mobile
-   для split-view (shared/doc-editor.js) — не 900/901: 900 здесь используется
-   как ПОРОГ MOBILE-РАСКЛАДКИ диалога (bottom sheet), а drag — часть wide
-   layout'а в целом, и должен включаться/выключаться той же границей, что и
-   вся остальная wide-логика, иначе JS (isWide()) и CSS разойдутся в узком
-   диапазоне 901–1200px: split уже выключен там, но drag CSS не должен жить
-   отдельно от него на своём пороге. Новую точку не заводим — 1201 уже в
-   реестре (docs/design-tokens/03-breakpoints.md, парная граница к 1200). */
-@media (min-width: 1201px) {
-  .ed-vars { position: fixed; margin: 0; }
-  .ed-vars__head { cursor: grab; }
-  .ed-vars__head.is-dragging { cursor: grabbing; }
-}
-
-/* Mobile: тот же <dialog>, докованный к низу экрана — bottom sheet без
-   отдельного JS-компонента. `inset` вместо `margin: auto` убирает
-   центрирование браузера по умолчанию для <dialog>. Порог 900px — тот же,
-   что раньше держал .vars на мобильной раскладке (реестр контрольных точек,
-   docs/design-tokens/03-breakpoints.md), новую точку не заводим. */
+/* Телефон и планшет: одна лента. Вбок — листается, вверх или вниз — блок
+   берётся в руку (`touch-action: pan-x` отдаёт браузеру только ход вбок). */
 @media (max-width: 900px) {
-  .ed-vars {
-    position: fixed; inset: auto 0 0 0; margin: 0;
-    width: 100%; max-width: none;
-    max-height: 82vh;
-    border-radius: var(--md-radius-xl) var(--md-radius-xl) 0 0;
-  }
+  .ed-vars { padding: 8px 10px; }
+  .ed-vars__head .ed__hint { display: none; }
+  .ed-vars__search { flex: 1 1 auto; font-size: 16px; }
+  .ed-vars__list { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .ed-vars__list .ed-var { flex: 0 0 auto; min-height: 44px; padding: 0 14px; font-size: 14px; white-space: nowrap; touch-action: pan-x; }
 }
-

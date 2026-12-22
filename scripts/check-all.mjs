@@ -44,6 +44,12 @@ const CHECKS = [
     deps: [],
   },
   {
+    file: 'check-doc-surface.mjs',
+    title: 'Переменные-блоки: текст шаблона не меняется',
+    why: 'показ {{ns.field}} блоком не имеет права изменить ни символа в сохранённом шаблоне',
+    deps: ['jsdom'],
+  },
+  {
     file: 'check-versions.mjs',
     title: 'Согласованность версий',
     why: 'версия внутри модуля, CW_MODULES и CW_VERSION должны совпадать',

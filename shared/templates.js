@@ -227,6 +227,33 @@
       return out;
     },
 
+    /**
+     * Разобрать текст на обычные куски и переменные — для редактора, который
+     * показывает переменные блоками. Склейка `text`/`token` по порядку даёт
+     * исходную строку без потерь.
+     * @returns {Array<{text}|{token, name, ns, field}>} `ns`/`field` — null,
+     *   если такого имени в реестре нет.
+     */
+    parse: function (text) {
+      var src = String(text === null || text === undefined ? '' : text);
+      var out = [];
+      var pos = 0;
+      src.replace(TOKEN, function (match, dotted, legacy, index) {
+        if (index > pos) out.push({ text: src.slice(pos, index) });
+        var target = resolve(dotted || legacy);
+        out.push({
+          token: match,
+          name: dotted || legacy,
+          ns: target ? target.ns : null,
+          field: target ? target.field : null,
+        });
+        pos = index + match.length;
+        return match;
+      });
+      if (pos < src.length) out.push({ text: src.slice(pos) });
+      return out;
+    },
+
     /** Каноническое имя для старого — для однократной нормализации в фазе 2. */
     canonical: function (name) {
       var target = resolve(String(name || '').replace(/^\{+|\}+$/g, '').trim());

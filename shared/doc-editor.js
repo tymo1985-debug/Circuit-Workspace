@@ -9,7 +9,12 @@
  *
  * ПОДКЛЮЧЕНИЕ. shared/doc-editor.css, shared/i18n/doceditor.js,
  * templates/namespaces.js, templates/builtin.js, templates/variables.js,
- * templates.js, dialog.js, escape.js — и всё это же в прекэше модуля.
+ * templates.js, doc-surface.js, dialog.js, escape.js — и всё это же в прекэше
+ * модуля.
+ *
+ * ПЕРЕМЕННЫЕ — БЛОКИ. Поля правки (текст и страницы) — shared/doc-surface.js:
+ * он показывает `{{ns.field}}` блоком и возвращает исходную запись. Здесь —
+ * панель переменных и решение, какая переменная этому шаблону известна.
  *
  *   var editor = CWDocEditor.mount(hostElement, { onClose, onDeleted });
  *   editor.open(templateId).then(function (opened) { … });
@@ -141,19 +146,19 @@
             <button type="button" class="md-btn md-btn-text md-state-layer" data-cmd="underline" title="Ctrl+U"><u>Ч</u></button>
           </div>
           <span class="ed__toolbar-spacer"></span>
-          <div class="md-menu">
-            <button type="button" class="md-btn md-btn-outlined md-state-layer" id="edInsertBtn" aria-haspopup="true" aria-expanded="false">
-              <span data-i18n="doc.insert_menu">Вставка</span>
-            </button>
-            <div class="md-menu__panel" id="edInsertMenu" role="menu" hidden>
-              <button type="button" class="md-menu__item" id="edInsertVarItem" role="menuitem" data-i18n="doc.insert_menu_variable">Переменная…</button>
-            </div>
+          <button type="button" class="md-btn md-btn-outlined md-state-layer" id="edVarsBtn" aria-expanded="true" aria-controls="edVars" data-i18n="doc.variables">Переменные</button>
+        </div>
+        <div class="ed-vars" id="edVars" role="group" aria-labelledby="edVarsBtn">
+          <div class="ed-vars__head">
+            <span class="ed__hint" data-i18n="doc.vars_hint">Перетащите переменную в текст или нажмите — встанет у курсора.</span>
+            <input class="ed-vars__search" id="edVarsSearch" type="search" autocomplete="off" aria-label="Поиск переменной" data-i18n-aria-label="doc.variables_search_label" data-i18n-placeholder="doc.variables_search_placeholder" placeholder="Поиск переменной...">
           </div>
+          <div class="ed-vars__list" id="edVarsList"></div>
         </div>
         <p class="ed__hint" id="edPreviewHint" data-i18n="doc.preview_hint" hidden>Переменные подставлены примерами значений — так документ будет выглядеть в готовом виде.</p>
         <div class="ed__view" id="edViewEdit">
-          <textarea class="ed__area" id="edArea" hidden></textarea>
-          <div class="ed__rte" id="edRte" contenteditable="true" hidden></div>
+          <div class="ed__area" id="edArea" role="textbox" aria-multiline="true" aria-labelledby="edTitle" hidden></div>
+          <div class="ed__rte" id="edRte" role="textbox" aria-multiline="true" aria-labelledby="edTitle" hidden></div>
         </div>
         <div class="ed__view" id="edViewPreview" hidden>
           <div class="ed__preview cw-paper cw-paper--a4" id="edPreview"></div>
@@ -165,19 +170,6 @@
         </div>
       </div>
     </div>
-    <dialog id="edVarsDialog" class="md-dialog ed-vars" aria-labelledby="edVarsTitle">
-      <div class="ed-vars__head">
-        <h3 class="md-title-small" id="edVarsTitle" data-i18n="doc.variables">Переменные</h3>
-        <button type="button" class="md-btn md-btn-text md-state-layer md-icon-btn" id="edVarsClose" aria-label="Закрыть" data-i18n-aria-label="doc.close">
-          <span aria-hidden="true">✕</span>
-        </button>
-      </div>
-      <label class="md-field ed-vars__search">
-        <span data-i18n="doc.variables_search_label">Поиск переменной</span>
-        <input id="edVarsSearch" type="search" autocomplete="off" data-i18n-placeholder="doc.variables_search_placeholder" placeholder="Поиск переменной...">
-      </label>
-      <div class="ed-vars__list" id="edVarsList"></div>
-    </dialog>
   
 `;
 
@@ -216,15 +208,8 @@
     var wideQuery = self.matchMedia ? self.matchMedia('(min-width: 1201px)') : null;
     function isWide() { return !!(wideQuery && wideQuery.matches); }
 
-    /* ─── Drag-позиция picker'а переменных ───
-       `null` — пользователь ещё не двигал диалог в текущей сессии, значит при
-       следующем открытии применяется дефолтная right-side позиция заново
-       (computeDefaultVarsDialogPos). Не пустая строка/0 — именно `null`,
-       чтобы отличать «ещё не трогали» от «подвинули ровно в дефолтную точку».
-       Живёт только в памяти вкладки: перезагрузка страницы сбрасывает его —
-       персистентность между сессиями не требуется на этой фазе (решение
-       02.09.2026). Mobile эту переменную не читает и не пишет вовсе. */
-    var varsDialogPos = null;
+    /* Панель переменных: показана ли она, помнится до закрытия страницы. */
+    var varsShown = true;
 
     /** Save-статус РЕДАКТОРА — отдельно от status() (topbar), который
         обслуживает несвязанные состояния (копирование в Архиве, ошибка
@@ -263,7 +248,7 @@
       return null;
     }
 
-    /* isHtml() — источник истины для UI (тулбар, textarea/RTE видимость).
+    /* isHtml() — источник истины для UI (тулбар, какое поле видно).
        Для трёх email-body шаблонов ВСЕГДА true, даже если сырой tpl.format
        (после merge в effective()) всё ещё 'text' от старого пользовательского
        override — это и есть принудительная сторона lazy-миграции. Для всех
@@ -355,7 +340,6 @@
       openSeq++;
       state.id = null;
       state.dirty = false;
-      closeVarsDialog();
     }
 
     /** Несохранённая правка теряется безвозвратно — уйти только после согласия.
@@ -429,7 +413,10 @@
       $('#edTextToolbar').hidden = html;
       $('#edArea').hidden = html;
       $('#edRte').hidden = !html;
-      if (html) $('#edRte').innerHTML = body; else $('#edArea').value = body;
+      mainSurface().setValue(body);
+      state.varsQuery = '';
+      $('#edVarsSearch').value = '';
+      renderVars();
       renderPages();
       renderPreview();
       baseline = self.CWTemplates.snapshot(state.id, state.lang);
@@ -437,8 +424,37 @@
     }
 
     function editorValue() {
-      var tpl = currentTpl();
-      return isHtml(tpl) ? $('#edRte').innerHTML : $('#edArea').value;
+      return mainSurface().value();
+    }
+
+    /* ─── Поля правки ─── */
+
+    var textSurface = self.CWDocSurface.create($('#edArea'), { format: 'text', describe: describeVar, onChange: onSurfaceChange });
+    var htmlSurface = self.CWDocSurface.create($('#edRte'), { format: 'html', describe: describeVar, onChange: onSurfaceChange });
+    var pageSurfaces = [];
+
+    function mainSurface() { return isHtml(currentTpl()) ? htmlSurface : textSurface; }
+
+    function onSurfaceChange() {
+      markDirty();
+      scheduleLivePreview();
+    }
+
+    /** Поле, куда попадёт переменная по нажатию: где стоял курсор, а если он
+        был не на этой вкладке — основной текст или первая страница. */
+    function targetSurface() {
+      var list = state.view === 'pages' ? pageSurfaces : [mainSurface()];
+      var active = self.CWDocSurface.active();
+      return list.indexOf(active) >= 0 ? active : list[0];
+    }
+
+    /* Live preview на wide-split: debounce, чтобы не гонять render на каждую
+       букву. Работает, только когда сплит реально показан. */
+    var livePreviewTimer = null;
+    function scheduleLivePreview() {
+      if (!(isWide() && state.view === 'edit')) return;
+      if (livePreviewTimer) clearTimeout(livePreviewTimer);
+      livePreviewTimer = setTimeout(renderPreview, 200);
     }
 
     function setView(view) {
@@ -468,7 +484,7 @@
       }
 
       /* Подсказка предпросмотра (см. shared/doc-editor.js — вынесена из
-         #edViewPreview структурно, чтобы верхний край textarea слева и
+         #edViewPreview структурно, чтобы верхний край поля слева и
          preview-card справа совпадали на split). Видна ровно на вкладке
          «Предпросмотр», независимо от wide/mobile — тот же экран
          концептуально, просто разной ширины. */
@@ -480,40 +496,20 @@
          расположить то, что уже видимо (см. shared/doc-editor.css). */
       $('#edViewEdit').closest('.ed__main').classList.toggle('ed__main--split', wide && view === 'edit');
 
-      /* Меню «Вставка» и picker относятся ИСКЛЮЧИТЕЛЬНО к вкладке «Текст» —
-         источник истины здесь `view === 'edit'` напрямую, а не видимость
-         `#edViewEdit`. Раньше (до удаления отдельной кнопки 02.09.2026) здесь
-         стояло `$('#edViewEdit').hidden` — ошибка: `#edViewEdit.hidden` описывает
-         РАСКЛАДКУ (что показано рядом с чем на экране), а не то, разрешено ли
-         редактирование. Split-view держит #edViewEdit видимым одновременно с
-         #edViewPreview именно на вкладке «Текст» — это единственный случай, где
-         оба совпадают. Но смешивать эти два понятия хрупко: split не должен
-         превращать Preview в editable режим ни при каком будущем изменении
-         раскладки. */
-      var editable = view === 'edit';
-      /* Меню «Вставка» — единственная точка входа в variable picker (отдельная
-         кнопка «+ Вставить переменную» убрана 02.09.2026, реальный тест
-         показал, что меню полностью её заменяет). */
-      $('#edInsertBtn').closest('.md-menu').hidden = !editable;
-      /* Уход с «Текста» закрывает диалог переменных, если он был открыт —
-         иначе он остался бы открытым поверх Preview/Pages, где вставлять
-         уже некуда. На wide-split редактор остаётся виден вместе с preview,
-         поэтому диалог здесь не закрывается сам по себе — только когда
-         вкладка реально не «Текст» (editable === false). Меню «Вставка»
-         закрывается тем же условием — не должно оставаться открытым при
-         переходе на Preview/Pages. */
-      if (!editable) { closeVarsDialog(); closeInsertMenu(); }
+      renderVarsPanel();
       if (view === 'preview' || (wide && view === 'edit')) renderPreview();
     }
 
     /* ─── Предпросмотр ─── */
 
-    /** Демонстрационные значения из реестра переменных — не выдуманные здесь. */
+    /** Демонстрационные значения из реестра переменных — не выдуманные здесь.
+        Только пространства этого шаблона: чужая переменная (красный блок)
+        останется в предпросмотре как есть — так же, как в готовом письме. */
     function demoData() {
       var registry = self.CW_TEMPLATE_NAMESPACES || {};
-      var data = {};
-      Object.keys(registry).forEach(function (ns) {
-        var fields = registry[ns].fields || {};
+      var data = { sender: {} };
+      allowedNamespaces().forEach(function (ns) {
+        var fields = (registry[ns] || {}).fields || {};
         data[ns] = {};
         Object.keys(fields).forEach(function (f) { data[ns][f] = fields[f].example || ''; });
       });
@@ -543,88 +539,39 @@
       $('#edPreview').innerHTML = html ? body : plainToHtml(body);
     }
 
-    /* ─── Сохранение позиции курсора редактора ───
-       ПОЧЕМУ ЭТО НУЖНО. insertToken() ниже читает `window.getSelection()` для
-       RTE-режима — а это ГЛОБАЛЬНЫЙ Selection API, один на весь документ.
-       `openVarsDialog()` намеренно переводит фокус в поле поиска (диалог открыт
-       именно ради поиска), и как только фокус уходит из #edRte, его Range
-       перестаёт быть текущим выделением документа: `rte.contains(sel.anchorNode)`
-       в insertToken() перестаёт быть истиной, и функция молча уходит в свою
-       аварийную ветку `else` — дописывает токен в КОНЕЦ редактора вместо места,
-       где стоял курсор. Проверено экспериментом на jsdom (см. журнал 01.09.2026):
-       `sel.rangeCount` остаётся 1 после фокуса на другом поле, но `anchorNode`
-       перестаёт быть внутри #edRte. Для textarea риска нет: `selectionStart`/
-       `selectionEnd` — свойства самого элемента, фокус на другом поле их не
-       трогает.
-       Решение — не трогать insertToken() (он и раньше вставлял верно, когда
-       фокус не уходил), а вокруг него сохранять и восстанавливать позицию:
-       сохранить перед открытием диалога, восстановить непосредственно перед
-       каждым вызовом insertToken(). */
-    var savedCaret = null;
-
-    function saveEditorCaret() {
-      var tpl = currentTpl();
-      if (isHtml(tpl)) {
-        var sel = window.getSelection();
-        var rte = $('#edRte');
-        if (sel && sel.rangeCount && rte.contains(sel.anchorNode)) {
-          savedCaret = { html: true, range: sel.getRangeAt(0).cloneRange() };
-        } else {
-          /* Курсора в редакторе не было (например, фокус уже был не там) —
-             вставлять в конец безопаснее, чем гадать. */
-          savedCaret = { html: true, range: null };
-        }
-      } else {
-        var area = $('#edArea');
-        savedCaret = { html: false, start: area.selectionStart || 0, end: area.selectionEnd || 0 };
-      }
-    }
-
-    /** Восстанавливает сохранённую позицию курсора НЕПОСРЕДСТВЕННО перед
-        вставкой — insertToken() сам не трогается, он снова читает актуальное
-        выделение/selectionStart, которое мы только что вернули на место. */
-    function restoreEditorCaret() {
-      if (!savedCaret) return;
-      if (savedCaret.html) {
-        if (!savedCaret.range) return;
-        var rte = $('#edRte');
-        rte.focus();
-        var sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(savedCaret.range);
-      } else {
-        var area = $('#edArea');
-        area.focus();
-        area.selectionStart = savedCaret.start;
-        area.selectionEnd = savedCaret.end;
-      }
-    }
-
-    /* ─── Селектор переменных ───
-       UX-переделка 01.09.2026: постоянная колонка `<aside class="vars">`
-       заменена на один `<dialog>` (desktop — компактное окно, mobile — bottom
-       sheet через CSS, разметка и логика общие). Три источника данных, как и
-       раньше:
-         - self.CWTemplates.tokens(list) — какие поля вообще существуют и
-           разрешены текущему module (без изменений, как в старой renderVars());
-         - self.CWDocVariables — presentation-слой: человеческое название поля
-           и что из списка скрыть (visit.type/typeLabel, doc.lang — решение
-           01.09.2026, полей в реестре и в движке это не касается);
-         - state.varsQuery — текст в поле поиска, ищет по label/ns.field/
-           token/aliases (aliases только для поиска, в карточке не показываются).
-       insertToken() ниже не тронут: вставка по курсору уже работала верно —
-       проблему с потерей caret в RTE-режиме решает обвязка
-       saveEditorCaret()/restoreEditorCaret() выше, а не сама функция вставки. */
+    /* ─── Переменные ───
+       Источники: self.CWTemplates.tokens(list) — какие поля существуют и
+       разрешены модулю шаблона; self.CWDocVariables — человеческое название и
+       что в панели не показывать; state.varsQuery — строка поиска. */
 
     var varsAll = [];
 
-    /** Строит плоский список видимых переменных для текущего шаблона.
-        Скрытые поля (CWDocVariables.isHidden) выпадают здесь же, до рендера —
-        это единственное место, которое их фильтрует. */
+    function allowedNamespaces() {
+      return NAMESPACES_BY_MODULE[currentTpl().module] || ['sender', 'doc'];
+    }
+
+    /** Как показать переменную из текста. Неизвестная — нет в реестре ИЛИ
+        пространство этому модулю не передаётся: и то и другое уйдёт в готовое
+        письмо фигурными скобками, поэтому блок красный. */
+    function describeVar(part) {
+      var known = !!part.ns && allowedNamespaces().indexOf(part.ns) >= 0;
+      var key = known && self.CWDocVariables ? self.CWDocVariables.labelKey(part.ns, part.field) : null;
+      return {
+        known: known,
+        key: key,
+        /* Скрытые из панели поля (visit.type…) названия не имеют. */
+        label: key ? t(key) : part.name,
+        unknownTitle: known ? '' : t('doc.var_unknown', { token: part.token }),
+      };
+    }
+
+    /** Плоский список переменных панели; скрытые поля отсеиваются только здесь. */
     function collectVars() {
-      var tpl = currentTpl();
-      var list = NAMESPACES_BY_MODULE[tpl.module] || ['sender', 'doc'];
       var registry = self.CWDocVariables;
+      /* Сначала то, ради чего письмо пишут; отправитель и дата — в конце. */
+      var common = function (ns) { return ns === 'sender' || ns === 'doc'; };
+      var list = allowedNamespaces();
+      list = list.filter(function (ns) { return !common(ns); }).concat(list.filter(common));
       return self.CWTemplates.tokens(list).filter(function (v) {
         return !(registry && registry.isHidden(v.ns, v.field));
       }).map(function (v) {
@@ -635,17 +582,15 @@
           field: v.field,
           token: v.token,
           aliases: v.aliases,
-          /* Без i18n-ключа (пока не покрыт перевод) — токен как запасной
-             вариант названия, чтобы карточка не осталась пустой. */
-          label: labelKey ? t(labelKey) : v.token,
+          labelKey: labelKey,
+          label: labelKey ? t(labelKey) : v.ns + '.' + v.field,
+          nsLabelKey: nsLabelKey,
           nsLabel: nsLabelKey ? t(nsLabelKey) : v.ns,
         };
       });
     }
 
-    /** Совпадение с поисковой строкой: по человеческому названию, ns.field,
-        текущему token и старым aliases (алиасы участвуют в поиске, но не
-        выводятся в карточке — п.7 утверждённого плана). */
+    /** Поиск: название, ns.field, запись целиком и старые имена. */
     function matchesVarQuery(v, q) {
       if (!q) return true;
       q = q.toLowerCase();
@@ -655,210 +600,34 @@
       return v.aliases.some(function (a) { return a.toLowerCase().indexOf(q) >= 0; });
     }
 
+    function renderVars() {
+      varsAll = collectVars();
+      renderVarsList();
+    }
+
     function renderVarsList() {
+      var i18n = function (key) { return key ? ' data-i18n="' + escapeHtml(key) + '"' : ''; };
       var q = (state.varsQuery || '').trim();
       var rows = varsAll.filter(function (v) { return matchesVarQuery(v, q); });
-      if (!rows.length) {
-        $('#edVarsList').innerHTML = '<div class="md-empty">' + escapeHtml(t('doc.variables_not_found')) + '</div>';
-        return;
-      }
-      var groups = {};
-      var order = [];
-      rows.forEach(function (v) {
-        if (!groups[v.ns]) { groups[v.ns] = []; order.push(v.ns); }
-        groups[v.ns].push(v);
-      });
-      $('#edVarsList').innerHTML = order.map(function (ns) {
-        var items = groups[ns].map(function (v) {
-          return '<button type="button" data-token="' + escapeHtml(v.token) + '">'
-            + '<span class="ed-vars__item-label">' + escapeHtml(v.label) + '</span>'
-            + '<span class="ed-vars__item-token">' + escapeHtml(v.token) + '</span>'
-            + '</button>';
-        }).join('');
-        return '<h4>' + escapeHtml(groups[ns][0].nsLabel) + '</h4>' + items;
-      }).join('');
+      var ns = null;
+      $('#edVarsList').innerHTML = rows.length ? rows.map(function (v) {
+        var head = v.ns === ns ? '' : '<span class="ed-vars__ns"' + i18n(v.nsLabelKey) + '>' + escapeHtml(v.nsLabel) + '</span>';
+        ns = v.ns;
+        return head + '<button type="button" class="ed-var" data-ed-token="' + escapeHtml(v.token) + '"'
+          + ' title="' + escapeHtml(v.token) + '"' + i18n(v.labelKey) + '>' + escapeHtml(v.label) + '</button>';
+      }).join('') : '<span class="ed__hint">' + escapeHtml(t('doc.variables_not_found')) + '</span>';
     }
 
-    /* ─── Позиционирование и drag диалога переменных (desktop-only) ───
-       Активно только при isWide() — на mobile ничего из этого не вызывается
-       и не задаёт inline-стили, существующий bottom-sheet CSS (@media
-       max-width:900px) остаётся единственным источником позиции там. */
-
-    var MIN_VISIBLE_PX = 80; /* минимум шапки, который обязан остаться в
-      границах viewport с любой стороны — требование «нельзя утащить
-      полностью за край» (п.2/5 утверждённого плана). */
-
-    /** Дефолтная позиция при первом открытии в сессии (или после
-        close→reopen, если пользователь ещё не двигал): справа от рабочей
-        области, над правой (preview) колонкой — редактор слева остаётся
-        максимально открытым. Вычисляется от фактической ширины/высоты
-        диалога и текущего viewport, а не хардкодом — чтобы корректно
-        работать на разных размерах окна и при разной ширине diалога
-        (min(420px, calc(100vw - 32px)) в CSS). */
-    function computeDefaultVarsDialogPos() {
-      var dlg = $('#edVarsDialog');
-      var w = dlg.offsetWidth || 420;
-      var margin = 24;
-      return {
-        left: Math.max(margin, window.innerWidth - w - margin),
-        top: 96, /* чуть ниже тулбара редактора — не наезжает на кнопку
-          «Вставить переменную» и заголовок документа сверху. */
-      };
-    }
-
-    /** Не даёт окну уехать полностью за viewport ни с одной стороны:
-        минимум MIN_VISIBLE_PX шапки должен остаться видимым. Переиспользуется
-        и после drag (pointerup), и на resize — единая логика ограничения,
-        как и требовалось (п.5). */
-    function clampVarsDialogPos(pos) {
-      var dlg = $('#edVarsDialog');
-      var w = dlg.offsetWidth || 420;
-      var h = dlg.offsetHeight || 200;
-      var maxLeft = window.innerWidth - MIN_VISIBLE_PX;
-      var maxTop = window.innerHeight - MIN_VISIBLE_PX;
-      var minLeft = MIN_VISIBLE_PX - w;
-      var minTop = 0; /* шапка — верхний край диалога; тащить его выше
-        верхней границы экрана незачем, там и так некуда вставлять. */
-      return {
-        left: Math.min(Math.max(pos.left, minLeft), maxLeft),
-        top: Math.min(Math.max(pos.top, minTop), maxTop),
-      };
-    }
-
-    function applyVarsDialogPos(pos) {
-      var dlg = $('#edVarsDialog');
-      dlg.style.left = pos.left + 'px';
-      dlg.style.top = pos.top + 'px';
-    }
-
-    /** Навешивается один раз (bind()). Drag активен только при isWide() —
-        проверяется заново на каждый pointerdown, а не один раз при навеске,
-        чтобы переход wide→mobile во время открытого диалога не оставлял
-        «залипший» обработчик, ожидающий pointermove, которого на mobile быть
-        не должно. */
-    function bindVarsDialogDrag() {
-      var head = $('#edVarsDialog .ed-vars__head');
-      var dragging = false;
-      var startX = 0, startY = 0, origLeft = 0, origTop = 0;
-
-      head.addEventListener('pointerdown', function (e) {
-        if (!isWide()) return;
-        /* Клик по кнопке закрытия (или любой другой интерактивный элемент,
-           если он появится в шапке в будущем) не должен инициировать drag —
-           п.3 утверждённого плана. Поиск/список физически вне .ed-vars__head,
-           так что для них проверка не нужна: pointerdown там просто не
-           долетает до этого обработчика. */
-        if (e.target.closest('button')) return;
-        dragging = true;
-        var dlg = $('#edVarsDialog');
-        var rect = dlg.getBoundingClientRect();
-        origLeft = rect.left;
-        origTop = rect.top;
-        startX = e.clientX;
-        startY = e.clientY;
-        head.classList.add('is-dragging');
-        head.setPointerCapture(e.pointerId);
-      });
-
-      head.addEventListener('pointermove', function (e) {
-        if (!dragging) return;
-        var pos = clampVarsDialogPos({
-          left: origLeft + (e.clientX - startX),
-          top: origTop + (e.clientY - startY),
-        });
-        applyVarsDialogPos(pos);
-      });
-
-      function endDrag(e) {
-        if (!dragging) return;
-        dragging = false;
-        head.classList.remove('is-dragging');
-        try { head.releasePointerCapture(e.pointerId); } catch (err) { /* уже отпущен браузером — не критично */ }
-        var dlg = $('#edVarsDialog');
-        /* Позиция фиксируется как «пользователь уже двигал» только здесь, по
-           отпусканию — не на каждый pointermove, чтобы промежуточные кадры
-           drag не считались завершённым перемещением сами по себе. */
-        varsDialogPos = clampVarsDialogPos({ left: dlg.offsetLeft, top: dlg.offsetTop });
-        applyVarsDialogPos(varsDialogPos);
-      }
-      head.addEventListener('pointerup', endDrag);
-      head.addEventListener('pointercancel', endDrag);
-    }
-
-    /** При изменении размеров окна: если пользователь уже задавал позицию
-        вручную в этой сессии, зажимаем её обратно в границы — иначе окно
-        могло бы остаться за пределами уменьшенного viewport (п.5). Дефолтная
-        (ещё не тронутая) позиция ничего не зажимает: она пересчитывается
-        заново при каждом следующем открытии (computeDefaultVarsDialogPos),
-        поэтому нет смысла подстраивать её, пока диалог даже не открыт.
-        Переход в mobile — отдельный случай: inline left/top от desktop-drag
-        должны быть явно сняты, иначе их специфичность (inline style всегда
-        выше любого класса/@media) перебила бы mobile-раскладку bottom-sheet
-        целиком, даже если внешне кажется, что mobile CSS «просто должен
-        сработать сам». varsDialogPos-состояние (последняя desktop-позиция)
-        при этом НЕ обнуляется — она понадобится, когда пользователь вернётся
-        на wide (п.6: «mobile → wide → корректный desktop default/last
-        position»). */
-    function reclampVarsDialogIfNeeded() {
-      var dlg = $('#edVarsDialog');
-      if (!isWide()) {
-        dlg.style.left = '';
-        dlg.style.top = '';
-        return;
-      }
-      if (!varsDialogPos) return;
-      if (!dlg.open) return;
-      varsDialogPos = clampVarsDialogPos(varsDialogPos);
-      applyVarsDialogPos(varsDialogPos);
-    }
-
-    /** Пересобрать список переменных для текущего шаблона и открыть диалог.
-        Курсор редактора сохраняется ПЕРВЫМ действием — до того, как что-либо
-        ещё (включая showModal()) успеет сдвинуть фокус или изменить DOM. */
-    /* ─── Меню «Вставка» ───
-       Второй способ вызвать существующий variable picker — не новая логика,
-       переиспользует openVarsDialog() как есть. Поведение (open/close, клик
-       мимо, Esc, стрелки) — тот же паттерн, что уже есть в
-       congress-project/js/topbar-menu.js для общего примитива .md-menu
-       (shared/style.css, раздел 5.2a): там это отдельный ES-модуль, здесь —
-       часть общего IIFE Documents, стиль этого файла. Правило второго
-       применения (см. комментарий в shared/style.css) не требует выносить
-       JS-поведение в shared — оно всё ещё специфично каждому модулю. */
-    function isInsertMenuOpen() {
-      var panel = $('#edInsertMenu');
-      return !!(panel && !panel.hidden);
-    }
-
-    function openInsertMenu() {
-      var panel = $('#edInsertMenu');
-      var trigger = $('#edInsertBtn');
-      if (!panel || !trigger) return;
-      /* Взаимоисключение с языковым меню (решение 02.09.2026, найдено
-         финальным UX-аудитом): раньше оба .md-menu могли быть открыты
-         одновременно, если пользователь открывал одно, не закрыв другое.
-         Минимальная правка — закрыть другое меню перед открытием этого,
-         без общего menu-controller. */
-      closeLangMenu(false);
-      panel.hidden = false;
-      trigger.setAttribute('aria-expanded', 'true');
-      var first = panel.querySelector('.md-menu__item');
-      if (first) first.focus();
-    }
-
-    function closeInsertMenu(returnFocus) {
-      var panel = $('#edInsertMenu');
-      var trigger = $('#edInsertBtn');
-      if (!panel || panel.hidden) return;
-      panel.hidden = true;
-      if (trigger) {
-        trigger.setAttribute('aria-expanded', 'false');
-        if (returnFocus) trigger.focus();
-      }
+    /** Панель нужна там, где правят: «Текст» и «Страницы». */
+    function renderVarsPanel() {
+      var editable = state.view !== 'preview';
+      $('#edVarsBtn').hidden = !editable;
+      $('#edVarsBtn').setAttribute('aria-expanded', String(varsShown));
+      $('#edVars').hidden = !editable || !varsShown;
     }
 
     /* ─── Меню выбора языка документа ───
-       Тот же .md-menu примитив и тот же паттерн open/close, что и у меню
-       «Вставка» выше — не язык интерфейса (CWDocLang/CWI18n), а язык КОНКРЕТНОГО
+       Общий примитив .md-menu (shared/style.css, раздел 5.2a). Не язык интерфейса (CWDocLang/CWI18n), а язык КОНКРЕТНОГО
        документа (state.lang). Выбор языка не должен трогать язык UI ни при
        каком сценарии. */
     function isLangMenuOpen() {
@@ -870,9 +639,6 @@
       var panel = $('#edLangMenuPanel');
       var trigger = $('#edLangMenuBtn');
       if (!panel || !trigger) return;
-      /* Взаимоисключение с меню «Вставка» — см. симметричную заметку в
-         openInsertMenu() выше. */
-      closeInsertMenu(false);
       panel.hidden = false;
       trigger.setAttribute('aria-expanded', 'true');
       var current = panel.querySelector('.md-menu__item.selected') || panel.querySelector('.md-menu__item');
@@ -888,80 +654,6 @@
         trigger.setAttribute('aria-expanded', 'false');
         if (returnFocus) trigger.focus();
       }
-    }
-
-    /** Пересобрать список переменных для текущего шаблона и открыть диалог.
-        Курсор редактора сохраняется ПЕРВЫМ действием — до того, как что-либо
-        ещё (включая showModal()) успеет сдвинуть фокус или изменить DOM. */
-    function openVarsDialog() {
-      saveEditorCaret();
-      varsAll = collectVars();
-      state.varsQuery = '';
-      $('#edVarsSearch').value = '';
-      renderVarsList();
-      var dlg = $('#edVarsDialog');
-      if (dlg && !dlg.open) dlg.showModal();
-      /* Позиция — только на desktop: mobile держит bottom-sheet целиком через
-         CSS (@media max-width:900px), никаких inline left/top там не нужно и
-         не должно быть — оставлять их означало бы тянуть desktop-координаты
-         в mobile-раскладку при последующем resize обратно на wide. */
-      if (dlg && isWide()) {
-        applyVarsDialogPos(varsDialogPos || computeDefaultVarsDialogPos());
-      }
-      /* Фокус в поиск сразу — диалог открыт специально ради поиска переменной. */
-      if (dlg) $('#edVarsSearch').focus();
-    }
-
-    function closeVarsDialog() {
-      var dlg = $('#edVarsDialog');
-      if (dlg && dlg.open) dlg.close();
-    }
-
-    /** Точка входа из клика по карточке переменной: восстанавливает курсор
-        редактора и только потом зовёт insertToken() — саму функцию вставки
-        это не меняет. Позиция пересохраняется СРАЗУ после вставки: диалог
-        остаётся открытым (можно вставить несколько переменных подряд), а
-        следующая вставка обязана попасть туда, где курсор оказался ПОСЛЕ
-        этой вставки (insertToken() сам ставит его туда через
-        range.setStartAfter/collapse для RTE, или selectionStart/End для
-        textarea), а не туда, где он был до неё. */
-    function insertTokenAtSavedCaret(token) {
-      restoreEditorCaret();
-      insertToken(token);
-      saveEditorCaret();
-      /* Вставка через picker — одиночное дискретное действие, не поток
-         input-событий, поэтому без debounce: обновляем preview сразу, но
-         только когда wide-split реально показан (иначе лишняя работа). */
-      if (isWide() && state.view === 'edit') renderPreview();
-    }
-
-    function insertToken(token) {
-      var tpl = currentTpl();
-      if (isHtml(tpl)) {
-        var rte = $('#edRte');
-        rte.focus();
-        var sel = window.getSelection();
-        if (sel && sel.rangeCount && rte.contains(sel.anchorNode)) {
-          var range = sel.getRangeAt(0);
-          range.deleteContents();
-          var node = document.createTextNode(token);
-          range.insertNode(node);
-          range.setStartAfter(node);
-          range.collapse(true);
-          sel.removeAllRanges();
-          sel.addRange(range);
-        } else {
-          rte.appendChild(document.createTextNode(token));
-        }
-      } else {
-        var area = $('#edArea');
-        var a = area.selectionStart || 0;
-        var b = area.selectionEnd || 0;
-        area.value = area.value.slice(0, a) + token + area.value.slice(b);
-        area.focus();
-        area.selectionStart = area.selectionEnd = a + token.length;
-      }
-      markDirty();
     }
 
     /* ─── Страницы ─── */
@@ -984,7 +676,7 @@
         + '<button type="button" class="md-btn md-btn-danger md-state-layer" data-remove-page="' + escapeHtml(page.id) + '">'
         + escapeHtml(t('doc.delete_page')) + '</button>'
         + '</div>'
-        + '<div class="ed-page__text" contenteditable="true" data-page-html="' + escapeHtml(page.id) + '">' + page.html + '</div>'
+        + '<div class="ed-page__text" role="textbox" aria-multiline="true" aria-label="' + escapeHtml(t('doc.page_n', { n: i + 2 })) + '" data-page-html="' + escapeHtml(page.id) + '"></div>'
         + '</div>';
     }
 
@@ -994,12 +686,18 @@
       $('#edPagesList').innerHTML = pagesDraft.length
         ? pagesDraft.map(pageCardHtml).join('')
         : '<div class="md-empty">' + escapeHtml(t('doc.no_pages')) + '</div>';
+      pageSurfaces = pagesDraft.map(function (page, i) {
+        var surface = self.CWDocSurface.create($('#edPagesList').querySelectorAll('[data-page-html]')[i],
+          { format: 'html', describe: describeVar, onChange: onSurfaceChange });
+        surface.setValue(page.html);
+        return surface;
+      });
     }
 
     /** Загрузка страниц из хранилища в черновик и отрисовка. */
     function renderPages() {
       var tpl = currentTpl();
-      if (!isHtml(tpl)) { pagesDraft = []; $('#edPagesCount').textContent = ''; return; }
+      if (!isHtml(tpl)) { pagesDraft = []; pageSurfaces = []; $('#edPagesList').innerHTML = ''; $('#edPagesCount').textContent = ''; return; }
       pagesDraft = pagesOf();
       renderPagesFromDraft();
     }
@@ -1012,13 +710,12 @@
     }
 
     function collectPages() {
-      return pagesDraft.map(function (page) {
+      return pagesDraft.map(function (page, i) {
         var titleEl = root.querySelector('[data-page-title="' + page.id + '"]');
-        var htmlEl = root.querySelector('[data-page-html="' + page.id + '"]');
         return {
           id: page.id,
           title: titleEl ? titleEl.value : page.title,
-          html: htmlEl ? htmlEl.innerHTML : page.html,
+          html: pageSurfaces[i] ? pageSurfaces[i].value() : page.html,
         };
       });
     }
@@ -1173,32 +870,6 @@
       });
     }
 
-    /** Оборачивает выделение markdown-подобной разметкой Congress text.
-        Пустое выделение получает пару маркеров и caret между ними. Повторное
-        применение к уже обёрнутому выделению снимает внешний слой; вложенные
-        разные стили не затрагиваются. */
-    function wrapTextSelection(mark) {
-      var area = $('#edArea');
-      var start = area.selectionStart == null ? area.value.length : area.selectionStart;
-      var end = area.selectionEnd == null ? start : area.selectionEnd;
-      var selected = area.value.slice(start, end);
-      var before = area.value.slice(0, start);
-      var after = area.value.slice(end);
-      var wrapped = mark + selected + mark;
-      if (selected && before.slice(-mark.length) === mark && after.slice(0, mark.length) === mark) {
-        area.value = before.slice(0, -mark.length) + selected + after.slice(mark.length);
-        area.selectionStart = start - mark.length;
-        area.selectionEnd = end - mark.length;
-      } else {
-        area.value = before + wrapped + after;
-        area.selectionStart = start + mark.length;
-        area.selectionEnd = selected ? end + mark.length : start + mark.length;
-      }
-      area.focus();
-      markDirty();
-      if (isWide() && state.view === 'edit') renderPreview();
-    }
-
     function bind() {
       $('#edBackBtn').addEventListener('click', function () {
         guardLeave(function () { close(); if (opts.onClose) opts.onClose(); });
@@ -1244,106 +915,43 @@
         btn.addEventListener('click', function () { setView(btn.dataset.view); });
       });
 
-      $('#edArea').addEventListener('input', markDirty);
-      $('#edRte').addEventListener('input', markDirty);
-
-      /* Live preview на wide-split: debounce, чтобы не гонять render на каждую
-         букву (regex в plainToHtml() + innerHTML на длинном письме заметны).
-         Работает только когда сплит реально показан — на mobile и на full
-         Preview/Pages это лишняя работа впустую, поэтому проверяем условие
-         заново на каждый input, а не полагаемся на то, что был верно в момент
-         навешивания слушателя. renderPreview() не меняется, вызывается как есть. */
-      var livePreviewTimer = null;
-      function scheduleLivePreview() {
-        if (!(isWide() && state.view === 'edit')) return;
-        if (livePreviewTimer) clearTimeout(livePreviewTimer);
-        livePreviewTimer = setTimeout(renderPreview, 200);
-      }
-      $('#edArea').addEventListener('input', scheduleLivePreview);
-      $('#edRte').addEventListener('input', scheduleLivePreview);
-
       $('#edRteToolbar').addEventListener('click', function (e) {
         var btn = e.target.closest('[data-cmd]');
         if (!btn) return;
         $('#edRte').focus();
         document.execCommand(btn.dataset.cmd, false, null);
-        markDirty();
       });
       $('#edTextToolbar').addEventListener('mousedown', function (e) {
-        /* Не отдаём фокус кнопке: Safari/iOS иначе теряет selection textarea
+        /* Не отдаём фокус кнопке: Safari/iOS иначе теряет выделение
            до click. Форматирование выполняем сразу на pointer-down. */
         var btn = e.target.closest('[data-mark]');
         if (!btn) return;
         e.preventDefault();
-        wrapTextSelection(btn.dataset.mark);
+        textSurface.wrap(btn.dataset.mark);
       });
       $('#edArea').addEventListener('keydown', function (e) {
         if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-        var mark = ({ b: '**', i: '*', u: '__' })[String(e.key || '').toLowerCase()];
+        /* e.code: в русской раскладке e.key — не «b». */
+        var mark = ({ KeyB: '**', KeyI: '*', KeyU: '__' })[e.code];
         if (!mark) return;
         e.preventDefault();
-        wrapTextSelection(mark);
+        textSurface.wrap(mark);
       });
 
       $('#edVarsList').addEventListener('click', function (e) {
-        var btn = e.target.closest('[data-token]');
-        if (btn) insertTokenAtSavedCaret(btn.dataset.token);
+        var btn = e.target.closest('[data-ed-token]');
+        var target = btn && targetSurface();
+        if (target) target.insertToken(btn.getAttribute('data-ed-token'));
       });
-
-      /* Диалог остаётся открытым после вставки: типичный сценарий — вставить
-         подряд несколько переменных (имя, потом адрес, потом телефон), и
-         закрывать/переоткрывать окно на каждую было бы лишним трением. */
-      $('#edVarsClose').addEventListener('click', closeVarsDialog);
+      $('#edVarsBtn').addEventListener('click', function () {
+        varsShown = !varsShown;
+        renderVarsPanel();
+      });
       $('#edVarsSearch').addEventListener('input', function (e) {
         state.varsQuery = e.target.value;
         renderVarsList();
       });
-      /* Клик по backdrop нативного <dialog> попадает в сам элемент (не в его
-         детей): проверяем e.target === dialog, а не closest(). */
-      $('#edVarsDialog').addEventListener('click', function (e) {
-        if (e.target === e.currentTarget) closeVarsDialog();
-      });
-      bindVarsDialogDrag();
-
-      /* Меню «Вставка» — второй вход в тот же variable picker. Клик по пункту
-         «Переменная…» закрывает меню и зовёт РОВНО ту же openVarsDialog(),
-         что и существующая кнопка «+ Вставить переменную» — никакой новой
-         caret-логики здесь нет и не нужно: saveEditorCaret() внутри
-         openVarsDialog() сохраняет позицию курсора независимо от того, что
-         именно вызвало открытие диалога. */
-      $('#edInsertBtn').addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (isInsertMenuOpen()) closeInsertMenu(false); else openInsertMenu();
-      });
-      $('#edInsertVarItem').addEventListener('click', function () {
-        closeInsertMenu(false);
-        openVarsDialog();
-      });
-      document.addEventListener('click', function (e) {
-        if (!isInsertMenuOpen()) return;
-        if (e.target.closest('.md-menu')) return;
-        closeInsertMenu(false);
-      });
-      document.addEventListener('keydown', function (e) {
-        if (!isInsertMenuOpen()) return;
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          closeInsertMenu(true);
-          return;
-        }
-        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-        var list = Array.prototype.filter.call(
-          $('#edInsertMenu').querySelectorAll('.md-menu__item'),
-          function (el) { return !el.hidden; }
-        );
-        if (!list.length) return;
-        e.preventDefault();
-        var i = list.indexOf(document.activeElement);
-        var next = e.key === 'ArrowDown'
-          ? list[(i + 1) % list.length]
-          : list[(i - 1 + list.length) % list.length];
-        next.focus();
-      });
+      self.CWDocSurface.enableDrag(root);
 
       $('#edPagesList').addEventListener('input', markDirty);
       $('#edPagesList').addEventListener('click', function (e) {
@@ -1397,16 +1005,10 @@
       if (wideQuery) {
         var onWideChange = function () {
           if (state.id) setView(state.view);
-          reclampVarsDialogIfNeeded();
         };
         if (wideQuery.addEventListener) wideQuery.addEventListener('change', onWideChange);
         else if (wideQuery.addListener) wideQuery.addListener(onWideChange); // Safari < 14
       }
-      /* Resize внутри wide-диапазона (окно сужается, но остаётся ≥1201px) не
-         пересекает порог matchMedia выше — нужен отдельный listener, иначе
-         перетащенный диалог мог бы остаться за пределами уменьшенного
-         viewport, пока пользователь не сделает что-то ещё (п.5 плана). */
-      window.addEventListener('resize', reclampVarsDialogIfNeeded);
     }
 
     bind();

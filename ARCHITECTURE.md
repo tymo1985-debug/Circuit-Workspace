@@ -171,6 +171,12 @@ Vanilla HTML / CSS / JavaScript, без фреймворков и без шаг�
 `doc-editor.css`, `i18n/doceditor.js`, `templates/variables.js` (названия
 переменных). Подключён в «Документах».
 
+### `doc-surface.js`
+
+Поле правки для редактора (`CWDocSurface.create(el, …)`): переменные показаны
+блоками, `value()` отдаёт исходную запись. Форматы `html` и `text`, своя история
+Ctrl+Z, перетаскивание мышью и пальцем (`enableDrag`).
+
 ### `db.js`
 
 IndexedDB с хранилищами `communities`, `people`, `meetings`, `roles`.

@@ -1,11 +1,11 @@
 /**
  * Circuit Workspace — shared/templates/variables.js
- * Presentation metadata для селектора переменных общего редактора.
+ * Presentation metadata для переменных общего редактора.
  *
  * ЭТО НЕ БИЗНЕС-ЛОГИКА И НЕ ДВИЖОК. Единственная задача файла — сопоставить
  * технический `namespace.field` из `shared/templates/namespaces.js` с
  * человеческим названием для UI (i18n-ключ) и решить, показывать ли поле в
- * новом picker'е вообще.
+ * панели переменных вообще.
  *
  * ПОЧЕМУ ОТДЕЛЬНО ОТ namespaces.js. Реестр `CW_TEMPLATE_NAMESPACES` технический
  * по замыслу (см. его шапку — «чего здесь нет и не должно быть: подписей на
@@ -14,7 +14,7 @@
  *
  * СКРЫТЫЕ ПОЛЯ. Три поля существуют в реестре, работают в движке подстановки
  * и остаются доступными для старых шаблонов/ручного использования, но НЕ
- * показываются в новом picker'е (решение 01.09.2026, после проверки живым
+ * показываются в панели переменных (решение 01.09.2026, после проверки живым
  * прогоном фактического использования — см. docs/documents/):
  *   - visit.type      — технический код события (Congregation/Group/…),
  *                       не текст для письма; вставка испортит документ.
@@ -25,7 +25,7 @@
  *   - doc.lang        — служебный код языка документа (uk/ru/de…) для
  *                       внутренней логики модулей, не для текста письма.
  *
- * НИЧЕГО ИЗ РЕЕСТРА НЕ УДАЛЯТЬ. Скрытие из picker'а — чисто presentation
+ * НИЧЕГО ИЗ РЕЕСТРА НЕ УДАЛЯТЬ. Скрытие из панели — чисто presentation
  * (см. HIDDEN ниже и как его использует shared/doc-editor.js). Аргумент
  * namespaces в CWTemplates.tokens() как и раньше передаётся модулем;
  * шаблонизатор и aliases не меняются.
@@ -33,9 +33,8 @@
 (function () {
   'use strict';
 
-  /* namespace.field → i18n-ключ короткого названия. Заполнено полностью —
-     46 полей, одобрено Алексом 01.09.2026 (все namespaces реестра минус
-     3 скрытых поля ниже). */
+  /* namespace.field → i18n-ключ короткого названия: все поля реестра минус
+     скрытые ниже (сверяет check-doc-surface.mjs). */
   var LABEL_KEYS = {
     'sender.name':    'doc.var.sender.name',
     'sender.code':    'doc.var.sender.code',
@@ -93,9 +92,12 @@
     'school.registrationWhatsapp':  'doc.var.school.registrationWhatsapp',
     'school.pioneerList':           'doc.var.school.pioneerList',
     'school.pioneerCount':          'doc.var.school.pioneerCount',
+
+    'project.title': 'doc.var.project.title',
+    'project.body':  'doc.var.project.body',
   };
 
-  /* Поля реестра, которые НЕ показываются в picker'е. См. обоснование в
+  /* Поля реестра, которые НЕ показываются в панели. См. обоснование в
      шапке файла. Ключ — то же `namespace.field`, что и в LABEL_KEYS. */
   var HIDDEN = {
     'visit.type': true,
@@ -103,7 +105,7 @@
     'doc.lang': true,
   };
 
-  /* Человеческие названия категорий (заголовки групп в picker'е). Тот же
+  /* Человеческие названия категорий (заголовки групп в панели). Тот же
      набор namespaces, что уже фильтруется через NAMESPACES_BY_MODULE в
      app.js — здесь только подпись для заголовка группы, не список доступности. */
   var NAMESPACE_LABEL_KEYS = {
@@ -115,10 +117,11 @@
     assignment: 'doc.var.ns.assignment',
     student: 'doc.var.ns.student',
     school: 'doc.var.ns.school',
+    project: 'doc.var.ns.project',
   };
 
   self.CWDocVariables = {
-    /** @returns {boolean} true, если поле НЕ должно попадать в picker. */
+    /** @returns {boolean} true, если поле НЕ должно попадать в панель. */
     isHidden: function (ns, field) {
       return !!HIDDEN[ns + '.' + field];
     },
