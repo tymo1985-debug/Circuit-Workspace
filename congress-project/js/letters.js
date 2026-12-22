@@ -148,9 +148,13 @@ function templateUpdatedAt(id){
   let tpl=id&&self.CWTemplates&&self.CWTemplates.get?self.CWTemplates.get(id):null;
   return(tpl&&tpl.updatedAt)||null
 }
+function letterFont(){
+  let s=S();
+  return`font-family:${esc(s.font)};font-size:${(+s.fontSize||17)}px`
+}
 export function letterHTML(t,congress){
-  let s=S(),tpl=fill(pickTemplate(t),values(t,congress));
-  return`<article class="letter-page" style="font-family:${esc(s.font)};font-size:${(+s.fontSize||17)}px">${renderPlain(tpl)}</article>`
+  let tpl=fill(pickTemplate(t),values(t,congress));
+  return`<article class="letter-page" style="${letterFont()}">${renderPlain(tpl)}</article>`
 }
 /**
  * Цели письма: по одному пункту на каждый конгресс, где это задание есть.
@@ -209,7 +213,7 @@ export async function selectTarget(congressId){
  * Разовая правка — правка ЭТОГО экземпляра письма, не шаблона. Пометка
  * `edited` ставится в момент ВКЛЮЧЕНИЯ, а не по факту различий: знать, что
  * бумагу трогали руками, полезно, даже если текст вернули как был.
- * Тексты шаблонов правятся в модуле «Документы» — здесь этого нет намеренно.
+ * Общий текст правит соседняя кнопка — editComposerTemplate().
  */
 export function setComposerEdit(on){
   let box=$("#letterPreview"),btn=$("#composerEditBtn");if(!box)return;
@@ -217,6 +221,38 @@ export function setComposerEdit(on){
   if(btn)btn.textContent=t(on?"cong.docs.edit_done":"cong.docs.edit_once");
   if(on){store.previewEdited=true;let flag=$("#composerEditedFlag");if(flag)flag.hidden=false;box.focus()}}
 export function toggleComposerEdit(){setComposerEdit($("#letterPreview").contentEditable!=="true")}
+/** Тексты, ещё не перенесённые из настроек в общую базу (adoptTemplates()):
+    письмо собрано из них, и окно показало бы не тот текст. */
+function legacyTemplatesLeft(){
+  let s=S();
+  return[s.templates,s.templatesByType].some(x=>x&&typeof x==="object"&&Object.values(x).some(Boolean))
+}
+/**
+ * «Шаблон для всех» — общий редактор (shared/doc-editor.js) поверх письма.
+ * Открывается тот шаблон и та колонка языка, из которых письмо собрано на
+ * деле; предпросмотр идёт теми же функциями, что и само письмо.
+ */
+export function editComposerTemplate(){
+  let target=currentTarget(),dlg=$("#letterDialog");
+  if(!target)return Promise.resolve(false);
+  let say=key=>self.CWDialog?.toast(t(key),{container:dlg});
+  if(!self.CWDocEditor||!self.CWDB||!self.CWTemplates?.stored||legacyTemplatesLeft()){
+    say("doc.win_unavailable");
+    return Promise.resolve(false)
+  }
+  let info=pickTemplateInfo(target.task),data=values(target.task,target.congress);
+  return self.CWDocEditor.openWindow(info.id,{
+    label:docEntityTitle(target.task,target.congress),
+    lang:info.lang,
+    html:text=>`<div style="${letterFont()}">${renderPlain(fill(text,data))}</div>`,
+    onClose:saved=>{
+      if(!saved||!dlg.open)return;
+      /* Разовую правку шаблон не трогает — человек видит об этом сообщение. */
+      if(store.previewEdited)say("doc.win_kept");
+      else renderComposer()
+    }
+  })
+}
 export function copyComposerText(){
   let text=$("#letterPreview").innerText||"";
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(()=>flashButton("#composerCopyBtn","cong.docs.copied","cong.docs.copy_text"));

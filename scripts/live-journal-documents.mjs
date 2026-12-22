@@ -14,6 +14,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { onCwDialog } from './lib/cw-dialog.mjs';
+import { templateWindow } from './lib/template-window.mjs';
 
 const ROOT = process.cwd();
 const MIME = {
@@ -298,6 +299,29 @@ await pj.click('#projectLetterBtn');
 await pj.waitForFunction(() => document.getElementById('letterBody').value.length > 0);
 ok('композер влезает в 430', await pj.evaluate(() => document.getElementById('letterDialog').getBoundingClientRect().width <= window.innerWidth));
 await pj.screenshot({ path: '/tmp/j9b-composer-430.png' });
+{
+  /* Окно «Шаблон для всех» поверх письма. */
+  const w = templateWindow(pj);
+  const body = () => pj.inputValue('#letterBody');
+  const norm = (s) => s.replace(/\s+/g, ' ').trim();
+  await w.open('#letterTemplateBtn');
+  const lang = await w.lang();
+  ok('окно шаблона: не шире 430', await w.fits());
+  const seen = await w.preview();
+  ok('окно шаблона: тема и текст этого проекта', norm(seen.text) === norm((await pj.inputValue('#letterSubject')) + ' ' + await body()), norm(seen.text));
+  await pj.screenshot({ path: '/tmp/journal-template-window.png' });
+  await w.type(' ПРОБА-ВСЕМ');
+  await w.save();
+  await w.close();
+  ok('окно шаблона: письмо обновилось само', /ПРОБА-ВСЕМ/.test(await body()));
+  ok('окно шаблона: в базе — переменная', /\{\{project\.body\}\}/.test(await w.stored('sys.journal.project.letter', lang)));
+  await pj.fill('#letterBody', 'РАЗОВО');
+  await w.open('#letterTemplateBtn');
+  await w.type(' ЕЩЁ');
+  await w.save();
+  await w.close();
+  ok('окно шаблона: разовая правка осталась, об этом сказано', (await body()) === 'РАЗОВО' && (await pj.innerText('#letterStatus')).length > 0);
+}
 await pj.click('#letterClose');
 await ctx.setOffline(true);
 await pj.reload({ waitUntil: 'load' });

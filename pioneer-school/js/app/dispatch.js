@@ -232,15 +232,7 @@ function renderDispatchDetail(group, config) {
     ${sentBlock}`;
 
   $('#dispatch-deadline').onchange = async (e) => { await Dispatch.setDeadline(group, e.target.value); renderDispatch(); };
-  $('#dispatch-preview').onclick = async () => {
-    const names = group.invitees.map((s) => Students.fullName(s));
-    const doc = await Letters.buildFor(Letters.ELDERS, await Letters.congregationData(group, names, { deadline: group.deadline }));
-    if (!doc) return void Dlg.alert(T('ps.docs.build_failed'));
-    openModal(`<h2>${esc(doc.title)}</h2><div class="doc-paper" id="doc-paper"></div>
-      <div class="modal-close-row"><button class="md-btn md-btn-text" id="doc-close-btn">${esc(T('common.close'))}</button></div>`);
-    $('#doc-paper').textContent = doc.body;
-    $('#doc-close-btn').onclick = closeModal;
-  };
+  $('#dispatch-preview').onclick = () => openDispatchPreview(group);
   $('#dispatch-zip').onclick = () => downloadDispatchZip([group], false);
   if ($('#dispatch-mark')) {
     $('#dispatch-mark').onclick = async () => {
@@ -257,6 +249,21 @@ function renderDispatchDetail(group, config) {
   }
   if ($('#dispatch-remind')) $('#dispatch-remind').onclick = () => openDispatchReminder([group]);
   applyReadOnly('students');
+}
+
+/** Письмо совету старейшин на экране — то же, что ляжет в пакет. */
+async function openDispatchPreview(group) {
+  const names = group.invitees.map((s) => Students.fullName(s));
+  const doc = await Letters.buildFor(Letters.ELDERS, await Letters.congregationData(group, names, { deadline: group.deadline }));
+  if (!doc) return void Dlg.alert(T('ps.docs.build_failed'));
+  openModal(`<h2>${esc(doc.title)}</h2><div class="doc-paper" id="doc-paper"></div>
+    <div class="modal-close-row">
+      <button class="md-btn md-btn-tonal" id="doc-template-btn">${esc(T('doc.win_title'))}</button>
+      <button class="md-btn md-btn-text" id="doc-close-btn">${esc(T('common.close'))}</button>
+    </div>`);
+  $('#doc-paper').textContent = doc.body;
+  $('#doc-template-btn').onclick = () => openDocTemplate(doc, group.name, () => openDispatchPreview(group));
+  $('#doc-close-btn').onclick = closeModal;
 }
 
 async function downloadDispatchZip(groups, all) {
@@ -305,8 +312,12 @@ async function openDispatchReminder(groups) {
         <button type="button" class="md-btn md-btn-outlined dispatch-copy" data-i="${i}">${esc(T('ps.dispatch.copy'))}</button>
       </div>
     </section>`).join('')}
-    <div class="modal-close-row"><button class="md-btn md-btn-text" id="doc-close-btn">${esc(T('common.close'))}</button></div>`);
+    <div class="modal-close-row">
+      <button class="md-btn md-btn-tonal" id="doc-template-btn">${esc(T('doc.win_title'))}</button>
+      <button class="md-btn md-btn-text" id="doc-close-btn">${esc(T('common.close'))}</button>
+    </div>`);
 
+  $('#doc-template-btn').onclick = () => openDocTemplate(items[0].doc, items[0].group.name, () => openDispatchReminder(groups));
   items.forEach((it, i) => { $('#dispatch-remind-text-' + i).textContent = it.doc.body; });
   const done = async (i) => {
     await Dispatch.markReminded(items[i].group);

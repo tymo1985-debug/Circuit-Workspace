@@ -292,7 +292,10 @@
   --cw-topbar-h: 0px;
   width: min(1240px, calc(100vw - 32px)); max-width: none;
   height: calc(100dvh - 32px); max-height: none; overflow: hidden;
+  /* Окно лежит в body чужого модуля: шрифт и скругление кнопок — свои. */
+  font-family: var(--md-font-family);
 }
+.ed-window .ed__tab { border-radius: 0; }
 .ed-window[open] { display: flex; flex-direction: column; }
 .ed-window__head {
   display: flex; align-items: center; gap: 12px; padding: 12px 24px;

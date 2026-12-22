@@ -15,6 +15,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { onCwDialog } from './lib/cw-dialog.mjs';
+import { templateWindow } from './lib/template-window.mjs';
 
 const ROOT = process.cwd();
 const MIME = {
@@ -200,6 +201,51 @@ ok('шапка предпросмотра с меткой не шире экра
 await page.screenshot({ path: '/tmp/congress-u4-phone.png' });
 await page.evaluate(() => document.getElementById('letterDialog').close());
 await page.click('#congScreensBottom [data-screen="program"]');
+
+console.log('\n5а. Окно «Шаблон для всех»');
+{
+  const w = templateWindow(page);
+  const ID = 'sys.congress.assignment.invitation';
+  const paper = () => page.innerText('#letterPreview');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => CWDocLang.set('uk'));
+  await page.click('#congScreens [data-screen="letters"]');
+  await page.locator('#lettersList [data-open]').first().click();
+  await settle(300);
+  await w.open('#composerTemplateBtn');
+  await page.screenshot({ path: '/tmp/congress-template-window.png' });
+  const lang = await w.lang();
+  const norm = (s) => s.replace(/\s+/g, ' ').trim();
+  const seen = await w.preview();
+  ok('предпросмотр — то же письмо, что под окном', norm(seen.text) === norm(await paper()), norm(seen.text).slice(0, 160));
+  ok('оформление — как в письме, скобок нет', !/[{}]/.test(seen.text) && seen.html.includes((await page.innerHTML('#letterPreview .letter-page')).trim()), seen.html.slice(0, 200));
+  await w.type(' ПРОБА-ВСЕМ');
+  cw.length = 0; cwAnswer = false;
+  await page.keyboard.press('Escape');
+  await settle(300);
+  ok('Escape — вопрос, окно и письмо на месте', cw.length === 1 && (await w.isOpen()) && await page.locator('#letterDialog').evaluate((d) => d.open), JSON.stringify(cw));
+  cwAnswer = true;
+  await w.save();
+  await w.close();
+  ok('письмо обновилось само', /ПРОБА-ВСЕМ/.test(await paper()));
+  ok('в базе — шаблон с переменными', /ПРОБА-ВСЕМ/.test(await w.stored(ID, lang)) && /\{\{/.test(await w.stored(ID, lang)));
+  await page.click('#composerEditBtn');
+  await page.evaluate(() => { document.getElementById('letterPreview').append('РАЗОВО'); });
+  await page.click('#composerEditBtn');
+  await w.open('#composerTemplateBtn');
+  await w.type(' ЕЩЁ');
+  await w.save();
+  await w.close();
+  ok('разовая правка осталась, об этом сказано', /РАЗОВО/.test(await paper()) && !/ЕЩЁ/.test(await paper()) && await page.locator('#letterDialog .cw-toast').isVisible());
+  await page.setViewportSize({ width: 430, height: 900 });
+  await settle(200);
+  await page.screenshot({ path: '/tmp/congress-composer-phone.png' });
+  await w.open('#composerTemplateBtn');
+  ok('430: окно не шире экрана', await w.fits());
+  await page.screenshot({ path: '/tmp/congress-template-window-phone.png' });
+  await w.close();
+  await page.evaluate(() => document.getElementById('letterDialog').close());
+}
 
 console.log('\n6. Без системных окон');
 ok('системных alert/confirm/prompt не было', native === 0, native);

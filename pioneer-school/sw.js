@@ -55,6 +55,9 @@ const ASSETS = [
   '../shared/templates/namespaces.js',
   '../shared/templates/builtin.js',
   '../shared/templates.js',
+  // Редактор шаблонов в окне: без него офлайн кнопка «Шаблон для всех» молчала бы.
+  '../shared/templates/variables.js','../shared/i18n/doceditor.js',
+  '../shared/doc-surface.js','../shared/doc-editor.js','../shared/doc-editor.css',
   '../shared/documents.js',
   // Ф1: собрание пионера выбирается из общего справочника.
   '../shared/directory.js',

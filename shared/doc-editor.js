@@ -26,6 +26,8 @@
  *     lang, view,          // колонка языка; 'edit' (по умолчанию) или 'pages'
  *     data(text, lang),    // настоящие значения переменных
  *     frame(html, lang),   // { before, after } — готовая разметка вокруг текста
+ *     html(text, lang),    // вместо data и frame: модуль сам собирает из текста
+ *                          // готовую (экранированную) разметку — как в письме
  *     onClose(saved),      // saved — было ли хоть одно сохранение
  *   }).then(function (opened) { … });
  *
@@ -547,6 +549,10 @@
     function renderPreview() {
       var tpl = currentTpl();
       if (!tpl) return;
+      if (context && context.html) {
+        $('#edPreview').innerHTML = context.html(editorValue(), state.lang);
+        return;
+      }
       /* Экранирование ЗНАЧЕНИЙ включается только для html-шаблонов: результат
          текстового и так проходит через plainToHtml(), а двойное экранирование
          показало бы `&amp;` вместо `&`. Флаг ставится по формату шаблона —
@@ -1145,7 +1151,7 @@
       win.saved = false;
       win.dlg.querySelector('#edWindowSub').textContent = t(win.ctx.label ? 'doc.win_sub' : 'doc.win_sub_plain', { label: win.ctx.label });
       var hint = win.dlg.querySelector('#edPreviewHint');
-      var hintKey = win.ctx.frame ? 'doc.preview_hint_frame' : win.ctx.data ? 'doc.preview_hint_real' : 'doc.preview_hint';
+      var hintKey = win.ctx.frame ? 'doc.preview_hint_frame' : win.ctx.data || win.ctx.html ? 'doc.preview_hint_real' : 'doc.preview_hint';
       hint.setAttribute('data-i18n', hintKey);
       hint.textContent = t(hintKey);
       win.dlg.showModal();

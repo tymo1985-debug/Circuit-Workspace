@@ -169,8 +169,8 @@ Vanilla HTML / CSS / JavaScript, без фреймворков и без шаг�
 Общий редактор шаблонов (`CWDocEditor.mount(host, options)`): языковые колонки,
 переменные, предпросмотр, страницы, сохранение с проверкой чужой правки. Рядом —
 `doc-editor.css`, `i18n/doceditor.js`, `templates/variables.js` (названия
-переменных). «Документы» показывают его на экране, Клиндарий — в окне поверх
-письма (`CWDocEditor.openWindow(id, ctx)`, `circuit-planner/ui/template-window.js`).
+переменных). «Документы» показывают его на экране, Клиндарий, Конгрессы, Школа
+пионеров и Журнал — в окне поверх письма (`CWDocEditor.openWindow(id, ctx)`).
 
 ### `doc-surface.js`
 

@@ -111,6 +111,7 @@ async function openLetterComposer(student) {
     <p class="hint" id="doc-edit-hint" hidden>${esc(T('ps.docs.edit_hint'))}</p>
     <div class="modal-close-row">
       <button class="md-btn md-btn-tonal" id="doc-edit-btn">${esc(T('ps.docs.edit_once'))}</button>
+      <button class="md-btn md-btn-tonal" id="doc-template-btn">${esc(T('doc.win_title'))}</button>
       <button class="md-btn md-btn-outlined" id="doc-history-btn">${esc(T('ps.docs.to_history'))}</button>
       <button class="md-btn md-btn-outlined" id="doc-print-btn">${esc(T('ps.docs.print'))}</button>
       <button class="md-btn md-btn-filled" id="doc-pdf-btn">${esc(T('ps.docs.pdf'))}</button>
@@ -125,12 +126,37 @@ async function openLetterComposer(student) {
 
   $('#doc-close-btn').onclick = () => { composerState = null; closeModal(); };
   $('#doc-edit-btn').onclick = () => enableComposerEdit();
+  $('#doc-template-btn').onclick = () => {
+    const state = composerState;
+    openDocTemplate(doc, Letters.studentName(student), () => {
+      if (composerState !== state || !$('#doc-paper')) return;
+      // Разовую правку шаблон не трогает — человек видит об этом сообщение.
+      if (state.edited) Dlg.alert(T('doc.win_kept'));
+      else openLetterComposer(student);
+    });
+  };
   $('#doc-print-btn').onclick = () => printComposerDoc();
   $('#doc-pdf-btn').onclick = () => pdfComposerDoc();
   $('#doc-history-btn').onclick = async () => {
     const saved = await Letters.snapshot(currentComposerDoc(), composerState.student, 'manual', composerState.edited);
     Dlg.alert(saved ? T('ps.docs.saved') : T('ps.docs.build_failed'));
   };
+}
+
+/**
+ * «Шаблон для всех» — общий редактор (shared/doc-editor.js) поверх письма.
+ * Открывается та колонка языка, из которой письмо собрано на деле (doc.lang);
+ * предпросмотр — с данными этого письма и той же подстановкой (Letters.fill).
+ * Разметки у писем Школы нет: `**` уходит в PDF как есть, так и показываем.
+ */
+function openDocTemplate(doc, entity, onSaved) {
+  if (!self.CWDocEditor || !self.CWDB || !Letters.available()) return void Dlg.alert(T('doc.win_unavailable'));
+  self.CWDocEditor.openWindow(doc.templateId, {
+    label: entity,
+    lang: doc.lang,
+    html: (text) => `<div style="white-space:pre-wrap">${esc(Letters.fill(text, doc.data))}</div>`,
+    onClose: (saved) => { if (saved) onSaved(); }
+  });
 }
 
 // Правка помечает снимок edited в момент ВКЛЮЧЕНИЯ, а не по факту различий:

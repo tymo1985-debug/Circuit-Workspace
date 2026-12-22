@@ -259,7 +259,8 @@ unlock); проект со снимками не защищается (`journal-
 проект → `journal-project-readonly` (история видна). Атомарность без уборки: снимок —
 `CWDocs.saveGuarded()` с `expect` на строку проекта, защита/первая настройка —
 пакет с `expectNone` по `documents.entityKey`; «защищён + снимок» невозможно. Композер
-перечитывает шаблоны (`CWTemplates.reload()`) при каждом открытии. Экран —
+перечитывает шаблоны (`CWTemplates.reload()`) при каждом открытии; общий текст
+правит «Шаблон для всех» (`CWDocEditor.openWindow`). Экран —
 `js/app/documents.js`, обработчики — один раз.
 
 ## Общий To Do (J9c)

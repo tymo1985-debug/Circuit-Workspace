@@ -14,6 +14,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="../shared/style.css">
 <link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="../shared/doc-editor.css">
 
 <!-- Локализация — строго в <head>: при нерусском языке иначе на кадр
      мелькает русская разметка (то же правило, что в хабе и остальных модулях). -->
@@ -590,7 +591,7 @@
           </div>
 
           <!-- Документы проекта (J9b): история выданных писем — CWDocs, карточки —
-               CWDocsView; текст шаблона правится только в «Документах». -->
+               CWDocsView; общий текст правится из письма («Шаблон для всех») и в «Документах». -->
           <div class="j-sec" id="projectDocsSec">
             <div class="j-sec__head j-sec__head--rule">
               <span class="j-sec__title" data-i18n="j.pdoc.title">Документы проекта</span>
@@ -634,13 +635,14 @@
             <textarea id="letterBody" rows="10" placeholder=" " autocomplete="off"></textarea>
             <label for="letterBody" data-i18n="j.pdoc.body">Текст</label>
           </div>
-          <p class="j-note" data-i18n="j.pdoc.oneoff_hint">Правка здесь — только для этого письма. Шаблон меняется в «Документах».</p>
+          <p class="j-note" data-i18n="j.pdoc.oneoff_hint">Правка здесь — только для этого письма. Общий текст меняет «Шаблон для всех».</p>
           <p class="j-dialog-error" id="letterError" role="alert" hidden></p>
           <p class="j-letter__status" id="letterStatus" role="status"></p>
         </div>
         <div class="md-dialog-actions j-letter__actions">
           <button type="button" class="md-btn md-btn-text" id="letterCopySubject" data-i18n="j.pdoc.copy_subject">Копировать тему</button>
           <button type="button" class="md-btn md-btn-text" id="letterCopyBody" data-i18n="j.pdoc.copy_body">Копировать текст</button>
+          <button type="button" class="md-btn md-btn-text" id="letterTemplateBtn" data-i18n="doc.win_title">Шаблон для всех</button>
           <span class="j-editor__spacer"></span>
           <button type="button" class="md-btn md-btn-outlined" id="letterPrint" data-i18n="j.pdoc.print">Печать</button>
           <button type="button" class="md-btn md-btn-tonal" id="letterSave" data-i18n="j.pdoc.save">Сохранить в архив</button>
@@ -1145,6 +1147,11 @@
 <script src="../shared/templates/builtin.js"></script>
 <script src="../shared/templates.js"></script>
 <script src="../shared/doclang.js"></script>
+<!-- Редактор шаблонов в окне «Шаблон для всех». -->
+<script src="../shared/i18n/doceditor.js"></script>
+<script src="../shared/templates/variables.js"></script>
+<script src="../shared/doc-surface.js"></script>
+<script src="../shared/doc-editor.js"></script>
 <script src="../shared/documents.js"></script>
 <script src="../shared/docsview.js"></script>
 <script src="../shared/print.js"></script>

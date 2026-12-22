@@ -14,6 +14,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { onCwDialog } from './lib/cw-dialog.mjs';
+import { templateWindow } from './lib/template-window.mjs';
 
 const ROOT = process.cwd();
 const MIME = {
@@ -144,6 +145,59 @@ cw.length = 0; cwAnswer = true;
 await clickPurge();
 await settle(1200);
 ok('«ОК» — школа и её письмо удалены', (await letterCount()) === 0 && !(await page.evaluate((id) => DB.schools().some((s) => s.id === id), schoolId)));
+
+console.log('\n4а. Окно «Шаблон для всех»');
+{
+  const w = templateWindow(page);
+  const paper = () => page.innerText('#doc-paper');
+  const norm = (s) => s.replace(/\s+/g, ' ').trim();
+  await page.evaluate(() => openLetterComposer({ id: 'live', values: { firstName: 'Анна', lastName: 'Пробная', congregation: 'Север' } }));
+  await page.waitForSelector('#doc-template-btn');
+  await w.open('#doc-template-btn');
+  const lang = await w.lang();
+  const seen = await w.preview();
+  ok('предпросмотр — то же письмо, что под окном', norm(seen.text) === norm(await paper()) && /Анна/.test(seen.text) && !/[{}]/.test(seen.text), norm(seen.text).slice(0, 160));
+  await page.screenshot({ path: '/tmp/pioneer-template-window.png' });
+  await w.type(' ПРОБА-ВСЕМ');
+  await w.save();
+  await w.close();
+  ok('письмо обновилось само', /ПРОБА-ВСЕМ/.test(await paper()));
+  ok('в базе — переменные, а не имя', /\{\{student\./.test(await w.stored('sys.school.student.invitation', lang)));
+  await page.click('#doc-edit-btn');
+  await page.keyboard.type('РАЗОВО');
+  await w.open('#doc-template-btn');
+  await w.type(' ЕЩЁ');
+  await w.save();
+  cw.length = 0;
+  await w.close();
+  ok('разовая правка осталась, об этом сказано', /РАЗОВО/.test(await paper()) && !/ЕЩЁ/.test(await paper()) && cw.length === 1, JSON.stringify(cw));
+  await page.evaluate(() => closeModal());
+
+  /* Письма старейшинам: предпросмотр пакета и напоминание. */
+  await page.evaluate(() => {
+    const s = { id: 'live', values: { firstName: 'Анна', lastName: 'Пробная' } };
+    window.liveGroup = { key: 'name:Север', name: 'Север', invitees: [s], entry: {}, deadline: '', record: null, students: [s] };
+    Dispatch.pending = () => [s];
+    return openDispatchPreview(window.liveGroup);
+  });
+  await w.open('#doc-template-btn');
+  ok('письмо старейшинам: список пионеров в предпросмотре', norm((await w.preview()).text) === norm(await paper()) && /Пробная/.test(await paper()));
+  await w.type(' ПРОБА-СТ');
+  await w.save();
+  await w.close();
+  ok('письмо старейшинам обновилось', /ПРОБА-СТ/.test(await paper()));
+  await page.evaluate(() => openDispatchReminder([window.liveGroup]));
+  await page.setViewportSize({ width: 430, height: 900 });
+  await w.open('#doc-template-btn');
+  ok('430: окно не шире экрана', await w.fits());
+  await page.screenshot({ path: '/tmp/pioneer-template-window-phone.png' });
+  await w.type(' ПРОБА-НАП');
+  await w.save();
+  await w.close();
+  ok('напоминание обновилось', /ПРОБА-НАП/.test(await page.innerText('#dispatch-remind-text-0')));
+  await page.screenshot({ path: '/tmp/pioneer-composer-phone.png' });
+  await page.evaluate(() => closeModal());
+}
 
 console.log('\n5. Без системных окон');
 ok('системных alert/confirm/prompt не было', native === 0, native);

@@ -2,7 +2,8 @@
  * Журнал — документы проекта района (J9b): история писем проекта и
  * композер письма. Второго механизма документов нет: текст — CWTemplates,
  * язык — CWDocLang, архив — CWDocs (через CWJournal.documents), карточки —
- * CWDocsView, печать — CWPrint. Шаблон правится только в «Документах».
+ * CWDocsView, печать — CWPrint. Общий текст правит «Шаблон для всех»
+ * (CWDocEditor.openWindow) или «Документы».
  *
  * Снимок в архив — только печать и явное «Сохранить в архив»; открытие,
  * смена языка и копирование снимков не создают. Защищённый проект (J8)
@@ -99,7 +100,7 @@
   }
   function syncButtons() {
     var ready = !!(composer && composer.doc) && !composer.busy;
-    ['#letterCopySubject', '#letterCopyBody', '#letterPrint', '#letterSave'].forEach(function (s) { $(s).disabled = !ready; });
+    ['#letterCopySubject', '#letterCopyBody', '#letterTemplateBtn', '#letterPrint', '#letterSave'].forEach(function (s) { $(s).disabled = !ready; });
   }
 
   async function loadLetter(lang) {
@@ -165,11 +166,38 @@
     }
   }
 
+  /** Лист письма — один для печати и для предпросмотра в окне шаблона. */
+  function sheetHtml(subject, body) {
+    return (subject ? '<h1 style="font-size:16pt;margin:0 0 12pt">' + esc(subject) + '</h1>' : '')
+      + '<div style="white-space:pre-wrap;font-size:12pt;line-height:1.5">' + esc(body) + '</div>';
+  }
+
+  /** «Шаблон для всех»: та колонка языка, из которой письмо собрано на деле. */
+  function editTemplate() {
+    var T = self.CWTemplates;
+    var mine = composer;
+    if (!mine || !mine.doc) return;
+    if (!self.CWDocEditor || !T || !T.stored) { setStatus('doc.win_unavailable'); return; }
+    var d = mine.doc;
+    self.CWDocEditor.openWindow(d.templateId, {
+      label: d.data.project.title,
+      lang: d.lang,
+      html: function (text, lang) {
+        return sheetHtml(T.render(T.snapshot(d.templateId, lang).subject || '', d.data), T.render(text, d.data));
+      },
+      onClose: function (saved) {
+        if (!saved || composer !== mine) return;
+        /* Разовую правку шаблон не трогает — человек видит об этом сообщение. */
+        if (isEdited()) setStatus('doc.win_kept');
+        else loadLetter($('#letterLang').value);
+      },
+    });
+  }
+
   function printLetter() {
     var d = currentDoc();
     if (!d || !self.CWPrint) return;
-    var html = (d.subject ? '<h1 style="font-size:16pt;margin:0 0 12pt">' + esc(d.subject) + '</h1>' : '')
-      + '<div style="white-space:pre-wrap;font-size:12pt;line-height:1.5">' + esc(d.body) + '</div>';
+    var html = sheetHtml(d.subject, d.body);
     var opened = self.CWPrint.document({
       title: d.subject || t('j.pdoc.doc_title'),
       html: html,
@@ -203,6 +231,7 @@
     });
     $('#letterCopySubject').addEventListener('click', function () { copyText($('#letterSubject').value, 'j.pdoc.copied'); });
     $('#letterCopyBody').addEventListener('click', function () { copyText($('#letterBody').value, 'j.pdoc.copied'); });
+    $('#letterTemplateBtn').addEventListener('click', editTemplate);
     $('#letterPrint').addEventListener('click', printLetter);
     $('#letterSave').addEventListener('click', function () { runSave('manual'); });
     $('#letterClose').addEventListener('click', function () { $('#letterDialog').close(); });

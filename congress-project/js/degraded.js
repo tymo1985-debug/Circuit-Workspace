@@ -36,7 +36,7 @@ const MUTATING_IDS = [
   'dlAddBtn', 'dlCollectBtn', 'dlUndoBtn', 'saveSpeakerCardBtn',
   // Настройки конгресса и писем (пишут в store.st.settings)
   'saveCongressSettingsBtn', 'congressSettingsBtn', 'letterSettingsBtn',
-  'resetLetterBtn', 'composerSaveBtn', 'composerEditBtn',
+  'resetLetterBtn', 'composerSaveBtn', 'composerEditBtn', 'composerTemplateBtn',
   // Отметки об отправке писем — доменное поле letterSent
   'lettersMarkAllBtn',
   // Крупные необратимые операции
