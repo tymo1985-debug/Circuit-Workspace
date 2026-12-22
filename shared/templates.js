@@ -284,6 +284,27 @@
     return merged;
   }
 
+  /** Сохранённое содержимое одной языковой колонки: правка или системный текст. */
+  function contentOf(own, base, lang) {
+    var tr = (own && own.translations) || (base && base.translations) || {};
+    var entry = tr[lang] || {};
+    return {
+      body: entry.body || '',
+      subject: entry.subject || null,
+      pages: (own && own.pages) || (base && base.pages) || [],
+    };
+  }
+
+  /** Поля из `patch`, которые в хранилище уже не те, что ожидал вызывающий, —
+      и при этом не совпадают с тем, что он хочет записать. */
+  function conflicts(stored, expect, patch) {
+    return ['body', 'subject', 'pages'].some(function (k) {
+      if (patch[k] === undefined || expect[k] === undefined) return false;
+      var now = JSON.stringify(stored[k]);
+      return now !== JSON.stringify(expect[k]) && now !== JSON.stringify(patch[k]);
+    });
+  }
+
   /* --- Правила выбора языка -------------------------------------------- */
   /**
    * Колонка перевода для запрошенного языка.
@@ -317,6 +338,54 @@
       if (entry && entry.body) return { lang: langs[i], entry: entry, pending: true };
     }
     return null;
+  }
+
+  /** Полная запись для хранилища: правка одного языка поверх текущей записи. */
+  function buildRecord(id, lang, patch, base, own) {
+    /* Порядок источников: явно переданное в patch → уже сохранённое → системный
+       шаблон → запасной вариант.
+       ⚠️ patch ПЕРВЫМ — без этого шаблон, у которого нет системной основы
+       (например, письмо для конкретного типа задания в Конгрессах), при первом
+       сохранении получал `context`, равный собственному id. Текст ложился в
+       базу, но поиск по контексту его не находил, и письмо печаталось общим
+       шаблоном. Ошибка была бесшумной: пользователь видел «Шаблон сохранён».
+       Найдено и исправлено 12.08.2026. */
+    var pick = function (field, fallback) {
+      if (patch[field] !== undefined) return patch[field];
+      if (own && own[field] !== undefined) return own[field];
+      if (base && base[field] !== undefined) return base[field];
+      return fallback;
+    };
+    var record = {
+      id: id,
+      context: pick('context', id),
+      module: pick('module', ''),
+      format: pick('format', 'text'),
+      title: pick('title', ''),
+      scope: 'user',
+      baseId: base ? base.id : null,
+      translations: {},
+      updatedAt: new Date().toISOString(),
+    };
+    /* Дополнительные страницы документа (памятка координатору в Клиндарии)
+       принадлежат записи целиком, а не колонке перевода. */
+    var pages = patch.pages !== undefined ? patch.pages : ((own && own.pages) || (base && base.pages));
+    if (pages) record.pages = pages;
+    var source = (own && own.translations) || {};
+    Object.keys(source).forEach(function (k) { record.translations[k] = source[k]; });
+    /* Если правки ещё не было, остальные языки берём из системного шаблона:
+       иначе сохранение украинской версии обнулило бы немецкую. */
+    if (!own && base && base.translations) {
+      Object.keys(base.translations).forEach(function (k) {
+        if (!record.translations[k]) record.translations[k] = base.translations[k];
+      });
+    }
+    var current = record.translations[lang] || {};
+    record.translations[lang] = {
+      subject: patch.subject !== undefined ? patch.subject : (current.subject || null),
+      body: patch.body !== undefined ? patch.body : (current.body || ''),
+    };
+    return record;
   }
 
   var storage = {
@@ -418,60 +487,43 @@
     isCustom: function (id) { return !!(cache && cache[id]); },
 
     /**
+     * Что сейчас в хранилище (по последнему чтению) для языка — передаётся в
+     * save() как `expect`.
+     * @returns {{body: string, subject: string|null, pages: Array}}
+     */
+    snapshot: function (id, lang) {
+      return contentOf(cache && cache[id], builtinById(id), lang);
+    },
+
+    /**
      * Сохранить пользовательскую версию текста на одном языке.
+     *
+     * Запись собирается ВНУТРИ транзакции из того, что лежит в базе сейчас, а
+     * не из кэша страницы: кэш читается при загрузке, и вторая вкладка с
+     * прежним кэшем стирала бы переводы, сохранённые первой (22.12.2026).
+     *
+     * @param {Object} [options]
+     * @param {Object} [options.expect] — snapshot() на момент показа текста.
+     *   Если то же поле с тех пор изменили в другом окне, ничего не пишется и
+     *   промис отклоняется ошибкой с `code: 'conflict'`. Без `expect` —
+     *   прежнее поведение: последняя запись побеждает.
      * @returns {Promise<void>}
      */
-    save: function (id, lang, patch) {
+    save: function (id, lang, patch, options) {
       if (!global.CWDB || !global.CWDB.templates) {
         return Promise.reject(new Error('CWTemplates.save: общая база недоступна'));
       }
       patch = patch || {};
+      var expect = options && options.expect;
       var base = builtinById(id);
-      var own = (cache && cache[id]) || null;
-      /* Порядок источников: явно переданное в patch → уже сохранённое → системный
-         шаблон → запасной вариант.
-         ⚠️ patch ПЕРВЫМ — без этого шаблон, у которого нет системной основы
-         (например, письмо для конкретного типа задания в Конгрессах), при первом
-         сохранении получал `context`, равный собственному id. Текст ложился в
-         базу, но поиск по контексту его не находил, и письмо печаталось общим
-         шаблоном. Ошибка была бесшумной: пользователь видел «Шаблон сохранён».
-         Найдено и исправлено 12.08.2026. */
-      var pick = function (field, fallback) {
-        if (patch[field] !== undefined) return patch[field];
-        if (own && own[field] !== undefined) return own[field];
-        if (base && base[field] !== undefined) return base[field];
-        return fallback;
-      };
-      var record = {
-        id: id,
-        context: pick('context', id),
-        module: pick('module', ''),
-        format: pick('format', 'text'),
-        title: pick('title', ''),
-        scope: 'user',
-        baseId: base ? base.id : null,
-        translations: {},
-        updatedAt: new Date().toISOString(),
-      };
-      /* Дополнительные страницы документа (памятка координатору в Клиндарии)
-         принадлежат записи целиком, а не колонке перевода. */
-      var pages = patch.pages !== undefined ? patch.pages : ((own && own.pages) || (base && base.pages));
-      if (pages) record.pages = pages;
-      var source = (own && own.translations) || {};
-      Object.keys(source).forEach(function (k) { record.translations[k] = source[k]; });
-      /* Если правки ещё не было, остальные языки берём из системного шаблона:
-         иначе сохранение украинской версии обнулило бы немецкую. */
-      if (!own && base && base.translations) {
-        Object.keys(base.translations).forEach(function (k) {
-          if (!record.translations[k]) record.translations[k] = base.translations[k];
-        });
-      }
-      var current = record.translations[lang] || {};
-      record.translations[lang] = {
-        subject: patch.subject !== undefined ? patch.subject : (current.subject || null),
-        body: patch.body !== undefined ? patch.body : (current.body || ''),
-      };
-      return global.CWDB.templates.put(record).then(function () {
+      return global.CWDB.templates.mutate(id, function (own) {
+        if (expect && conflicts(contentOf(own, base, lang), expect, patch)) {
+          var conflict = new Error('CWTemplates.save: текст изменён в другом окне');
+          conflict.code = 'conflict';
+          throw conflict;
+        }
+        return buildRecord(id, lang, patch, base, own);
+      }).then(function (record) {
         if (!cache) cache = {};
         cache[id] = record;
       });

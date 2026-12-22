@@ -343,10 +343,11 @@ P.lock();
 /* ═══ 6. «Документы»: фильтры и глубокие ссылки ═════════════════════════ */
 console.log('\n6. Модуль «Документы»');
 const dapp = read('documents/js/app.js');
+const deditor = read('shared/doc-editor.js');
 ok('фильтр библиотеки: Журнал', /var FILTERS = \[[\s\S]*?\{ key: 'journal', label: 'module\.journal\.title' \}[\s\S]*?\];/.test(dapp));
 ok('фильтр архива: Журнал', /var ARCHIVE_FILTERS = \[[\s\S]*?\{ key: 'journal', label: 'module\.journal\.title' \}[\s\S]*?\];/.test(dapp));
-ok('переменные Журнала: project, doc', /'journal': \['project', 'doc'\]/.test(dapp));
-ok('имя шаблона в библиотеке', /'sys\.journal\.project\.letter': 'doc\.name\.journal_project_letter'/.test(dapp));
+ok('переменные Журнала: project, doc', /'journal': \['project', 'doc'\]/.test(deditor));
+ok('имя шаблона в библиотеке', /'sys\.journal\.project\.letter': 'doc\.name\.journal_project_letter'/.test(deditor));
 const pf = dapp.indexOf('  var DEEP_ID'), pt = dapp.indexOf('  function applyArchiveLink');
 const parseDeepLink = new Function(dapp.slice(pf, pt) + '; return parseDeepLink;')();
 ok('#template/<id>', JSON.stringify(parseDeepLink('#template/sys.journal.project.letter')) === JSON.stringify({ screen: 'library', templateId: 'sys.journal.project.letter' }));

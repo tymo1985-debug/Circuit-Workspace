@@ -164,6 +164,13 @@ Vanilla HTML / CSS / JavaScript, без фреймворков и без шаг�
 настройках модулей, перенос в `db.js` запланирован фазой 2
 (`docs/documents/00-proposal.md`).
 
+### `doc-editor.js`
+
+Общий редактор шаблонов (`CWDocEditor.mount(host, options)`): языковые колонки,
+переменные, предпросмотр, страницы, сохранение с проверкой чужой правки. Рядом —
+`doc-editor.css`, `i18n/doceditor.js`, `templates/variables.js` (названия
+переменных). Подключён в «Документах».
+
 ### `db.js`
 
 IndexedDB с хранилищами `communities`, `people`, `meetings`, `roles`.

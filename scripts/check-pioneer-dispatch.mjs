@@ -99,7 +99,7 @@ function unzip(buf) {
     ok(id + ': все переменные в реестре', unknown.size === 0, [...unknown].join());
     ok(id + ': пять языков, список пионеров в каждом', ['ru', 'uk', 'en', 'pl', 'de'].every((l) => tpl.translations[l] && tpl.translations[l].body.includes('{{school.pioneerList}}')));
   }
-  const docsApp = readFileSync(join(ROOT, 'documents/js/app.js'), 'utf8');
+  const docsApp = readFileSync(join(ROOT, 'shared/doc-editor.js'), 'utf8');
   ok('«Документы» предлагают {{congregation.*}} шаблонам Школы', /'pioneer-school':\s*\[[^\]]*'congregation'/.test(docsApp));
 
   console.log('3. Статусы, сроки, напоминание');

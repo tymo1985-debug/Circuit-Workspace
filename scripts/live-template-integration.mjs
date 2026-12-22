@@ -44,13 +44,13 @@ try {
   await page.waitForSelector('#screenEditor:not([hidden])');
   await page.fill('#edArea','LIVE_BODY {{assignment.title}}');
   await page.locator('#edArea').evaluate(el=>{el.setSelectionRange(0,9);el.focus()});
-  await page.locator('#textToolbar [data-mark="**"]').dispatchEvent('mousedown');
+  await page.locator('#edTextToolbar [data-mark="**"]').dispatchEvent('mousedown');
   assert.match(await page.inputValue('#edArea'),/^\*\*LIVE_BODY\*\*/);
-  await page.click('#saveBtn');
+  await page.click('#edSaveBtn');
   /* Ждать именно «Сохранено»: «Сохранение…» появляется сразу, и на медленном
      раннере CI переход на другую страницу обрывал запись в IndexedDB —
      письмо потом открывалось с системным текстом (30.11.2026). */
-  await page.waitForFunction(()=>{const el=document.querySelector('#editorSaveStatus');return !!el&&el.textContent.trim().length>0&&!el.hasAttribute('data-state')});
+  await page.waitForFunction(()=>{const el=document.querySelector('#edSaveStatus');return !!el&&el.textContent.trim().length>0&&!el.hasAttribute('data-state')});
   const templateId=await page.evaluate(()=>CWTemplates.all().find(x=>x.context==='congress.assignment.invitation:Live Template Type')?.id);
   assert.ok(templateId,'custom template was not created');
 
@@ -80,8 +80,8 @@ try {
   await page.waitForFunction(n=>CWDocs.listAll({module:'congress-project'}).then(x=>x.length>n),before+1);
 
   await page.goto(BASE+'/documents/#template/'+encodeURIComponent(templateId),{waitUntil:'networkidle'});
-  await page.waitForSelector('#deleteTemplateBtn:not([hidden])');
-  await page.click('#deleteTemplateBtn');
+  await page.waitForSelector('#edDeleteBtn:not([hidden])');
+  await page.click('#edDeleteBtn');
   await page.waitForSelector('#screenLibrary:not([hidden])');
   assert.equal(await page.evaluate(id=>CWTemplates.get(id),templateId),null);
 
@@ -104,8 +104,9 @@ try {
   const head=mobile.page.locator('.doc-group:has([data-open="usr.live.mobile"]) .doc-group__head');
   if(await head.getAttribute('aria-expanded')!=='true')await head.click();
   await mobile.page.click('[data-open="usr.live.mobile"]');
-  assert.equal(await mobile.page.locator('#textToolbar').isHidden(),false);
-  assert.equal(await mobile.page.locator('#deleteTemplateBtn').isHidden(),false);
+  await mobile.page.waitForSelector('#screenEditor:not([hidden])');
+  assert.equal(await mobile.page.locator('#edTextToolbar').isHidden(),false);
+  assert.equal(await mobile.page.locator('#edDeleteBtn').isHidden(),false);
   assert.equal(mobile.errors.length,0,'mobile console/page errors: '+mobile.errors.join(' | '));
   await mobile.ctx.close();
 

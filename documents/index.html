@@ -13,6 +13,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="../shared/style.css">
+<link rel="stylesheet" href="../shared/doc-editor.css">
 <link rel="stylesheet" href="css/styles.css">
 
 <!-- Локализация — строго в <head>: при нерусском языке иначе на кадр мелькает
@@ -26,6 +27,7 @@
 <script src="../shared/doclang.js"></script>
 <script src="../shared/i18n/common.js"></script>
 <script src="../shared/dialog.js"></script>
+<script src="../shared/i18n/doceditor.js"></script>
 <script src="i18n/dict.js"></script>
 
 <!-- Хранилище документов. Порядок обязателен: реестр переменных и системные
@@ -33,7 +35,9 @@
 <script src="../shared/db.js"></script>
 <script src="../shared/templates/namespaces.js"></script>
 <script src="../shared/templates/builtin.js"></script>
+<script src="../shared/templates/variables.js"></script>
 <script src="../shared/templates.js"></script>
+<script src="../shared/doc-editor.js"></script>
 <script src="../shared/directory.js"></script>
 <script src="../shared/documents.js"></script>
 <script src="../shared/docsview.js"></script>
@@ -129,157 +133,8 @@
   <div id="dirList" class="dir-list"></div>
 </section>
 
-<section id="screenEditor" hidden>
-    <div class="ed__head">
-      <button type="button" class="md-btn md-btn-text md-state-layer" id="backBtn">
-        <span aria-hidden="true">←</span> <span data-i18n="doc.back_to_list">К списку</span>
-      </button>
-      <strong id="edTitle" class="ed__title"></strong>
-      <span class="md-chip" id="edBadge"></span>
-      <!-- Язык ДОКУМЕНТА (не язык интерфейса) — выпадающее меню из фиксированных
-           5 языков проекта, а не только существующих колонок translations.
-           Переиспользован тот же .md-menu примитив, что уже используется для
-           меню «Вставка» (см. документацию в комментарии там же). Раньше здесь
-           был плоский .doc-filters chip-набор, строившийся из
-           Object.keys(tpl.translations) — при одном RU пользователь видел
-           единственный RU chip и не мог создать UK/DE/PL/EN вовсе. renderLangs()
-           (documents/js/app.js) строит содержимое панели из фиксированного
-           списка LANG_LIST, независимо от того, какие колонки уже существуют.
-           Перенесён сюда, внутрь .ed__head, рядом с #edBadge (решение
-           03.09.2026): на mobile бейдж и язык документа должны стоять в одной
-           строке — этого нельзя добиться чистым CSS, если элементы остаются в
-           разных родителях, поэтому узел перемещён (тот же id, то же
-           содержимое, ничего не задублировано). Desktop-положение сохранено
-           через flex-basis:100% в CSS ниже (переносит его на отдельную
-           строку внутри wrapping-ряда) — сам перенос в DOM визуально ничего
-           не меняет на wide. -->
-      <div class="md-menu" id="edLangMenu">
-        <button type="button" class="md-btn md-btn-outlined md-state-layer" id="edLangMenuBtn" aria-haspopup="true" aria-expanded="false" aria-labelledby="edLangsLabel">
-          <span id="edLangMenuCurrent"></span> <span aria-hidden="true">▾</span>
-        </button>
-        <div class="md-menu__panel" id="edLangMenuPanel" role="menu" hidden></div>
-      </div>
-      <span class="ed__spacer"></span>
-      <button type="button" class="md-btn md-btn-outlined md-state-layer" id="resetBtn" data-i18n="doc.restore_original">Восстановить оригинал</button>
-      <button type="button" class="md-btn md-btn-outlined md-state-layer danger" id="deleteTemplateBtn" data-i18n="doc.delete_template" hidden>Удалить шаблон</button>
-      <!-- Save-статус переехал сюда, рядом с самой кнопкой (решение
-           02.09.2026, финальный UX-аудит, пункт B1): раньше единственный
-           #saveStatus стоял в шапке хаба, далеко от места действия. Тот же
-           переиспользуемый shared-компонент .md-savestatus (shared/style.css,
-           раздел 5.11 — уже используется Конгрессами/Назначениями в topbar),
-           просто второй экземпляр здесь, не новый визуальный примитив.
-           editorStatus() (documents/js/app.js) — отдельная функция от
-           status(): старый #saveStatus в topbar остаётся для того, что не
-           относится к состоянию редактора (копирование в Архиве, ошибка
-           создания шаблона до открытия редактора) — единственный источник
-           истины для КАЖДОГО из двух разных состояний, не один элемент на
-           два разных смысла. #edBadge (системный/изменён — происхождение
-           записи) и #editorSaveStatus (dirty/saving/saved — состояние
-           несохранённых правок) сознательно разделены, это разные вещи. -->
-      <div class="ed__save-group">
-        <button type="button" class="md-btn md-btn-filled md-state-layer" id="saveBtn" data-i18n="doc.save">Сохранить</button>
-        <span class="md-savestatus" id="editorSaveStatus" aria-live="polite"></span>
-      </div>
-    </div>
-
-    <span class="sr-only" id="edLangsLabel" data-i18n="doc.lang_columns_label">Языковые версии документа</span>
-    <p class="doc-hint" id="edPending" hidden></p>
-
-    <div class="ed">
-      <div class="ed__main">
-        <div class="doc-tabs" role="tablist">
-          <button class="doc-tab" role="tab" data-view="edit" aria-selected="true" data-i18n="doc.tab_text">Текст</button>
-          <button class="doc-tab" role="tab" data-view="preview" aria-selected="false" data-i18n="doc.tab_preview">Предпросмотр</button>
-          <button class="doc-tab" role="tab" data-view="pages" aria-selected="false" id="tabPages"><span data-i18n="doc.tab_pages">Страницы</span> <span id="pagesCount"></span></button>
-        </div>
-
-        <!-- Панель форматирования и кнопка вставки переменной — в одной строке.
-             Кнопка нужна в обоих режимах (текст/html), поэтому стоит ВНЕ
-             .rte-toolbar, которая скрыта для текстовых шаблонов Конгрессов. -->
-        <div class="ed__toolbar">
-          <div class="rte-toolbar" id="textToolbar" hidden>
-            <button type="button" class="md-btn md-btn-text md-state-layer" data-mark="**" title="Ctrl+B"><b>Ж</b></button>
-            <button type="button" class="md-btn md-btn-text md-state-layer" data-mark="*" title="Ctrl+I"><i>К</i></button>
-            <button type="button" class="md-btn md-btn-text md-state-layer" data-mark="__" title="Ctrl+U"><u>Ч</u></button>
-          </div>
-          <div class="rte-toolbar" id="rteToolbar" hidden>
-            <button type="button" class="md-btn md-btn-text md-state-layer" data-cmd="bold" title="Ctrl+B"><b>Ж</b></button>
-            <button type="button" class="md-btn md-btn-text md-state-layer" data-cmd="italic" title="Ctrl+I"><i>К</i></button>
-            <button type="button" class="md-btn md-btn-text md-state-layer" data-cmd="underline" title="Ctrl+U"><u>Ч</u></button>
-          </div>
-          <span class="ed__toolbar-spacer"></span>
-          <!-- Меню «Вставка» — второй способ вызвать существующий variable
-               picker (см. documents/js/app.js: openVarsDialog()). Не новый
-               picker и не новая логика переменных — переиспользован общий
-               .md-menu/.md-menu__panel/.md-menu__item примитив
-               (shared/style.css, раздел 5.2a), тот же, что уже использует
-               congress-project/js/topbar-menu.js. Единственный текущий
-               пункт — «Переменная…»; будущие пункты (дата, разделитель,
-               подпись) остаются на следующие фазы, структура меню их не
-               предполагает заранее placeholder'ами.
-
-               Отдельная кнопка «+ Вставить переменную» убрана 02.09.2026:
-               реальный тест показал, что «Вставка → Переменная…» полностью
-               её заменяет и удобнее. openVarsDialog() не удалялась — меню
-               остаётся единственной точкой входа в неё. -->
-          <div class="md-menu">
-            <button type="button" class="md-btn md-btn-outlined md-state-layer" id="insertMenuBtn" aria-haspopup="true" aria-expanded="false">
-              <span data-i18n="doc.insert_menu">Вставка</span>
-            </button>
-            <div class="md-menu__panel" id="insertMenu" role="menu" hidden>
-              <button type="button" class="md-menu__item" id="insertMenuVarItem" role="menuitem" data-i18n="doc.insert_menu_variable">Переменная…</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Подсказка предпросмотра вынесена СЮДА (не внутрь #viewPreview) —
-             структурная правка выравнивания, не косметическая: на split-view
-             (desktop, вкладка «Текст») редактор и preview стоят рядом, и если
-             подсказка жила бы внутри #viewPreview, она бы сдвигала верхний
-             край правой колонки вниз относительно textarea слева. Здесь она
-             общая строка НАД split-area, видна только на полноэкранном
-             Preview (view === 'preview', см. setView() в documents/js/app.js)
-             — на split (view === 'edit') её не должно быть вовсе, поэтому обе
-             колонки естественно стартуют с одной линии, без искусственного
-             margin/padding для компенсации. -->
-        <p class="doc-hint" id="previewHint" data-i18n="doc.preview_hint" hidden>Переменные подставлены примерами значений — так документ будет выглядеть в готовом виде.</p>
-
-        <div class="ed__view" id="viewEdit">
-          <textarea class="ed__area" id="edArea" hidden></textarea>
-          <div class="ed__rte rte-editor" id="edRte" contenteditable="true" hidden></div>
-        </div>
-
-        <div class="ed__view" id="viewPreview" hidden>
-          <div class="ed__preview cw-paper cw-paper--a4" id="edPreview"></div>
-        </div>
-
-        <div class="ed__view" id="viewPages" hidden>
-          <p class="doc-hint" data-i18n="doc.pages_hint">Дополнительные страницы печатаются после основного текста. У письма перед визитом это памятка координатору.</p>
-          <div id="pagesList"></div>
-          <button type="button" class="md-btn md-btn-tonal md-state-layer" id="addPageBtn" data-i18n="doc.add_page">Добавить страницу</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Единственный DOM для селектора переменных. Одна и та же разметка на
-         desktop (компактный dialog у центра экрана) и на mobile (bottom sheet
-         во всю ширину) — разница только в CSS, JS-логика общая
-         (см. documents/css/styles.css, documents/js/app.js). Нативный
-         <dialog> даёт focus-trap, Esc и ::backdrop бесплатно. -->
-    <dialog id="varsDialog" class="md-dialog vars-dialog" aria-labelledby="varsDialogTitle">
-      <div class="vars-dialog__head">
-        <h3 class="md-title-small" id="varsDialogTitle" data-i18n="doc.variables">Переменные</h3>
-        <button type="button" class="md-btn md-btn-text md-state-layer md-icon-btn" id="varsDialogClose" aria-label="Закрыть" data-i18n-aria-label="doc.close">
-          <span aria-hidden="true">✕</span>
-        </button>
-      </div>
-      <label class="md-field vars-dialog__search">
-        <span data-i18n="doc.variables_search_label">Поиск переменной</span>
-        <input id="varsSearch" type="search" autocomplete="off" data-i18n-placeholder="doc.variables_search_placeholder" placeholder="Поиск переменной...">
-      </label>
-      <div class="vars-dialog__list" id="varsList"></div>
-    </dialog>
-  </section>
+<!-- Редактор — общий компонент shared/doc-editor.js: он сам строит разметку. -->
+<section id="screenEditor" hidden></section>
 
 </div>
 </div>
@@ -291,7 +146,6 @@
 
 <script src="../shared/nav.js"></script>
 <script src="../shared/update.js"></script>
-<script src="js/variables.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

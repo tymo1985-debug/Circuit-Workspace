@@ -123,7 +123,7 @@ console.log('\nВызывающие с выводом в разметку');
 const CALLERS = [
   { file: 'circuit-planner/app.js', fn: 'substitutePlaceholders',
     why: 'результат уходит в innerHTML предпросмотра и в document.write окна печати (тот же origin, доступ к opener)' },
-  { file: 'documents/js/app.js', fn: 'renderPreview',
+  { file: 'shared/doc-editor.js', fn: 'renderPreview',
     why: 'результат уходит в innerHTML предпросмотра' },
 ];
 CALLERS.forEach((c) => {

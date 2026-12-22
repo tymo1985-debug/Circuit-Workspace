@@ -1,17 +1,16 @@
 /**
- * Документы — presentation metadata для селектора переменных.
+ * Circuit Workspace — shared/templates/variables.js
+ * Presentation metadata для селектора переменных общего редактора.
  *
  * ЭТО НЕ БИЗНЕС-ЛОГИКА И НЕ ДВИЖОК. Единственная задача файла — сопоставить
  * технический `namespace.field` из `shared/templates/namespaces.js` с
  * человеческим названием для UI (i18n-ключ) и решить, показывать ли поле в
  * новом picker'е вообще.
  *
- * ПОЧЕМУ НЕ shared/templates/labels.js. Реестр `CW_TEMPLATE_NAMESPACES`
- * технический по замыслу (см. шапку namespaces.js — «чего здесь нет и не
- * должно быть: подписей на человеческом языке»), и это верно. Но человеческие
- * названия здесь тоже не нужны как общий shared-слой: их использует только
- * один экран одного модуля. Решение 01.09.2026 (Алекс): держать mapping
- * локально в Documents, не создавая новую shared-архитектуру ради одного UI.
+ * ПОЧЕМУ ОТДЕЛЬНО ОТ namespaces.js. Реестр `CW_TEMPLATE_NAMESPACES` технический
+ * по замыслу (см. его шапку — «чего здесь нет и не должно быть: подписей на
+ * человеческом языке»). До 22.12.2026 файл лежал в documents/js: названия нужны
+ * были одному экрану. Теперь их использует общий редактор shared/doc-editor.js.
  *
  * СКРЫТЫЕ ПОЛЯ. Три поля существуют в реестре, работают в движке подстановки
  * и остаются доступными для старых шаблонов/ручного использования, но НЕ
@@ -27,7 +26,7 @@
  *                       внутренней логики модулей, не для текста письма.
  *
  * НИЧЕГО ИЗ РЕЕСТРА НЕ УДАЛЯТЬ. Скрытие из picker'а — чисто presentation
- * (см. HIDDEN ниже и как его использует documents/js/app.js). Аргумент
+ * (см. HIDDEN ниже и как его использует shared/doc-editor.js). Аргумент
  * namespaces в CWTemplates.tokens() как и раньше передаётся модулем;
  * шаблонизатор и aliases не меняются.
  */
@@ -88,6 +87,7 @@
     'school.place':                 'doc.var.school.place',
     'school.teacherA':              'doc.var.school.teacherA',
     'school.teacherB':              'doc.var.school.teacherB',
+    'school.hours':                 'doc.var.school.hours',
     'school.registrationDeadline':  'doc.var.school.registrationDeadline',
     'school.registrationEmail':     'doc.var.school.registrationEmail',
     'school.registrationWhatsapp':  'doc.var.school.registrationWhatsapp',

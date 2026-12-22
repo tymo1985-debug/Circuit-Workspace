@@ -7,7 +7,8 @@
  * же страница на том же месте); уход с несохранённой правкой, удаление
  * шаблона — общий диалог; ввод типа задания — общий prompt. Назначения:
  * «Новое письмо» — общий диалог. Архив: удаление конверта — общий диалог,
- * «Отменить» после удаления — как было. Ответ на диалог — со стороны теста
+ * «Отменить» после удаления — как было. Плюс защита от затирания: правка того
+ * же шаблона в двух вкладках (22.12.2026). Ответ на диалог — со стороны теста
  * (scripts/lib/cw-dialog.mjs).
  *
  *   node scripts/live-docs-dialogs.mjs   (playwright-core + Chromium)
@@ -77,33 +78,33 @@ await settle(600);
 console.log('\n1. Документы: удаление страницы — сразу и «Отменить»');
 await page.click('[data-open="sys.visit.congregation.letter"]');
 await settle(500);
-await page.click('#tabPages');
+await page.click('#edTabPages');
 await settle(300);
-const cards = () => page.locator('#pagesList .page-card').count();
+const cards = () => page.locator('#edPagesList .ed-page').count();
 const n0 = await cards();
-await page.click('#addPageBtn');
+await page.click('#edAddPageBtn');
 await settle(200);
-await page.locator('#pagesList .page-card__title').last().fill('Страница U5');
+await page.locator('#edPagesList .ed-page__title').last().fill('Страница U5');
 ok('страница добавлена', (await cards()) === n0 + 1, await cards());
 cw.length = 0;
-await page.locator('#pagesList [data-remove-page]').last().click();
+await page.locator('#edPagesList [data-remove-page]').last().click();
 await settle(300);
 ok('удалена сразу, без вопроса', (await cards()) === n0 && cw.length === 0, JSON.stringify(cw));
 ok('полоса «Отменить» видна', await page.locator('.cw-toast .cw-toast__action').isVisible());
 await page.click('.cw-toast .cw-toast__action');
 await settle(300);
 ok('«Отменить» вернул ту же страницу с текстом',
-  (await cards()) === n0 + 1 && (await page.locator('#pagesList .page-card__title').last().inputValue()) === 'Страница U5');
+  (await cards()) === n0 + 1 && (await page.locator('#edPagesList .ed-page__title').last().inputValue()) === 'Страница U5');
 
 console.log('\n2. Документы: уход с несохранённой правкой — общий диалог');
 cw.length = 0;
 cwAnswer = false;
-await page.click('#backBtn');
+await page.click('#edBackBtn');
 await settle(400);
 ok('спросил общий диалог', cw.length === 1 && cw[0].type === 'confirm', JSON.stringify(cw));
 ok('«Отмена» — редактор открыт', await visible('#screenEditor'));
 cwAnswer = true;
-await page.click('#backBtn');
+await page.click('#edBackBtn');
 await settle(400);
 ok('«ОК» — библиотека', (await visible('#screenLibrary')) && !(await visible('#screenEditor')));
 
@@ -113,7 +114,7 @@ await page.click('#newTypeTplBtn');
 await settle(800);
 ok('ввод типа — общий prompt', cw.length === 1 && cw[0].type === 'prompt', JSON.stringify(cw));
 ok('шаблон создан и открыт', (await visible('#screenEditor')) && (await page.textContent('#edTitle')).includes(TYPE));
-await page.click('#backBtn');
+await page.click('#edBackBtn');
 await settle(400);
 cw.length = 0;
 await page.click('#newTypeTplBtn');
@@ -125,14 +126,56 @@ console.log('\n4. Документы: удаление шаблона — общ
 const exists = () => page.evaluate((t) => !!self.CWTemplates.byContext('congress.assignment.invitation:' + t), TYPE);
 cw.length = 0;
 cwAnswer = false;
-await page.click('#deleteTemplateBtn');
+await page.click('#edDeleteBtn');
 await settle(400);
 ok('спросил общий диалог', cw.length === 1 && cw[0].type === 'confirm', JSON.stringify(cw));
 ok('«Отмена» — шаблон на месте', await exists());
 cwAnswer = true;
-await page.click('#deleteTemplateBtn');
+await page.click('#edDeleteBtn');
 await settle(600);
 ok('«ОК» — шаблон удалён, библиотека', !(await exists()) && (await visible('#screenLibrary')));
+
+console.log('\n4а. Документы: тот же шаблон правят в двух вкладках');
+const LETTER = 'sys.visit.congregation.letter';
+const stored = (p, lang) => p.evaluate(([id, l]) => CWDB.templates.get(id).then((r) => ((r && r.translations[l] && r.translations[l].body) || '').replace(/<[^>]+>/g, '')), [LETTER, lang]);
+const openLetter = async (p) => {
+  await p.waitForFunction(() => !!document.querySelector('#list [data-group-toggle]'));
+  await p.evaluate(() => { document.querySelectorAll('#list [data-group-toggle][aria-expanded="false"]').forEach((el) => el.click()); });
+  await p.click('[data-open="' + LETTER + '"]');
+  await p.waitForSelector('#screenEditor:not([hidden])');
+};
+const second = await ctx.newPage();
+second.on('pageerror', (e) => errors.push(String(e)));
+await second.goto(BASE + '/documents/index.html', { waitUntil: 'load' });
+await page.bringToFront(); await openLetter(page);
+await second.bringToFront(); await openLetter(second);
+await second.fill('#edRte', 'ВТОРАЯ ВКЛАДКА');
+await second.click('#edSaveBtn');
+await settle(400);
+const L = await second.evaluate(() => document.querySelector('#edLangMenuCurrent').textContent.toLowerCase());
+ok('вторая вкладка сохранила', (await stored(second, L)) === 'ВТОРАЯ ВКЛАДКА');
+await page.bringToFront();
+await page.fill('#edRte', 'ПЕРВАЯ ВКЛАДКА');
+cw.length = 0; cwAnswer = false;
+await page.click('#edSaveBtn');
+await settle(500);
+ok('первая — вопрос о чужой правке', cw.length === 1 && cw[0].type === 'confirm', JSON.stringify(cw));
+ok('«Вернуться» — ничего не записано, текст в редакторе',
+  (await stored(page, L)) === 'ВТОРАЯ ВКЛАДКА' && (await page.innerText('#edRte')).trim() === 'ПЕРВАЯ ВКЛАДКА');
+ok('статус говорит, что не сохранено', (await page.getAttribute('#edSaveStatus', 'data-state')) === 'error');
+cwAnswer = true;
+await page.click('#edSaveBtn');
+await settle(600);
+ok('«Записать мою версию» — записано', (await stored(page, L)) === 'ПЕРВАЯ ВКЛАДКА');
+cw.length = 0;
+await page.fill('#edRte', 'ЕЩЁ РАЗ');
+await page.click('#edSaveBtn');
+await settle(400);
+ok('повторное сохранение — без вопроса', cw.length === 0 && (await stored(page, L)) === 'ЕЩЁ РАЗ');
+await second.click('#edBackBtn'); await second.waitForSelector('#screenLibrary:not([hidden])');
+await openLetter(second);
+ok('повторное открытие показывает свежий текст', (await second.innerText('#edRte')).trim() === 'ЕЩЁ РАЗ');
+await second.close();
 
 /* ───────────── Назначения ───────────── */
 console.log('\n5. Назначения: «Новое письмо» — общий диалог');
