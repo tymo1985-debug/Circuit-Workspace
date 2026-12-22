@@ -11,9 +11,11 @@ globalThis.document = { querySelector: () => null, querySelectorAll: () => [] };
 const letters = await import('../congress-project/js/letters.js');
 const state = await import('../congress-project/js/state.js');
 
+await import('../shared/escape.js');
+await import('../shared/doc-format.js');
 assert.equal(
-  letters.markup('**bold *italic*** and __under__'),
-  '<strong>bold <em>italic</em></strong> and <u>under</u>',
+  letters.renderPlain('Header\n\n**bold *italic*** and __under__\nnext'),
+  "<p class='letter-header'>Header</p><p><strong>bold <em>italic</em></strong> and <u>under</u><br>next</p>",
   'nested Congress text markup must produce balanced HTML',
 );
 

@@ -12,14 +12,19 @@
  * Что считать переменной, решает движок (`CWTemplates.parse`), второго
  * регулярного выражения здесь нет.
  *
- * ДВА ФОРМАТА, ОДНО ПОЛЕ. `html` — письма Клиндария; `text` — Конгрессы, Школа,
- * Журнал: на экране тоже contenteditable, но в значении только символы и `\n`.
+ * ТРИ ФОРМАТА, ОДНО ПОЛЕ. `html` — письма Клиндария; `text` — простой текст:
+ * на экране тоже contenteditable, но в значении только символы и `\n`; `rich` —
+ * тот же простой текст в базе, а на экране — оформление (shared/doc-format.js):
+ * строка значения = `<div data-ed-line>`, знаков `**` и «- » человек не видит.
+ * Нетронутая строка возвращается дословно. `text` ↔ `rich` — setRich().
  *
  * СВОЯ ИСТОРИЯ (Ctrl+Z). Штатная отмена браузера не знает о блоках, которые
  * поставил скрипт, и портила бы текст, поэтому она заменена снимками значения.
  *
  *   var s = CWDocSurface.create(el, { format, describe, onChange });
  *   s.setValue(raw);  s.value();  s.insertToken('{{visit.startDate}}');
+ *   s.format('b' | 'i' | 'u');  s.block('ul' | 'ol' | 'left' | 'center' | …);
+ *   s.undo();  s.redo();
  *   CWDocSurface.enableDrag(root);   // блоки `[data-ed-token]` внутри root
  */
 (function (global) {
@@ -29,6 +34,14 @@
   var TAIL = 'data-ed-tail';
   var HISTORY_LIMIT = 100;
   var TYPING_PAUSE = 800;
+  var LINE = 'data-ed-line';
+  var LIST = 'data-ed-list';
+  var ALIGN = 'data-ed-align';
+  var NUMBER = 'data-ed-n';
+  var MARKS = { b: '**', i: '*', u: '__' };
+  var COMMANDS = { b: 'bold', i: 'italic', u: 'underline' };
+  var CARET = '\uE000';                      // место курсора внутри строки при пересборке
+  var CLIPBOARD = 'application/x-cw-doc';    // запись со знаками — между шаблонами
 
   var surfaces = new WeakMap();   // элемент → поле
   var active = null;              // поле, где курсор был последним
@@ -48,6 +61,8 @@
 
   function create(el, options) {
     var isText = options.format === 'text';
+    var rich = null;                // { lists, align } — поле `rich`
+    var written = new WeakMap();    // строка на экране → { raw, canon }
     var raw = '';          // загруженная строка
     var shown = '';        // она же после показа — «не правили» = value() та же
     var last = null;       // последнее место курсора (живой Range)
@@ -95,6 +110,7 @@
 
     function render(value) {
       last = null;
+      if (rich) { draw(global.CWDocFormat.parse(value, rich)); return; }
       if (isText) {
         el.textContent = '';
         el.appendChild(fragmentOf(value));
@@ -155,7 +171,7 @@
       return copy.innerHTML;
     }
 
-    function read() { return isText ? readText(el) : readHtml(el); }
+    function read() { return rich ? global.CWDocFormat.stringify(model()) : isText ? readText(el) : readHtml(el); }
 
     function value() {
       var now = read();
@@ -170,6 +186,330 @@
       at = 0;
       lastKind = '';
       if (active === api) active = null;
+    }
+
+    /* ─── `rich`: строки на экране ↔ строки CWDocFormat ─── */
+
+    function lineElement(line) {
+      var div = document.createElement('div');
+      div.setAttribute(LINE, '');
+      if (line.list) div.setAttribute(LIST, line.list);
+      if (line.align) div.setAttribute(ALIGN, line.align);
+      if (line.list === 'ol') div.setAttribute(NUMBER, line.n);
+      line.runs.forEach(function (run) {
+        var into = div;
+        ['b', 'i', 'u'].forEach(function (k) { if (run[k]) into = into.appendChild(document.createElement(k)); });
+        into.appendChild(fragmentOf(run.text));
+      });
+      if (!div.childNodes.length) div.appendChild(document.createElement('br'));
+      var canon = global.CWDocFormat.write(line);
+      written.set(div, { raw: typeof line.raw === 'string' ? line.raw : canon, canon: canon });
+      return div;
+    }
+
+    function draw(lines) {
+      last = null;
+      el.textContent = '';
+      renumber(lines).forEach(function (line) { el.appendChild(lineElement(line)); });
+    }
+
+    /** Нумерация подряд; пункт после перерыва продолжает счёт, если не был первым. */
+    function renumber(lines) {
+      var number = 0;
+      lines.forEach(function (line, i) {
+        if (line.list !== 'ol') return;
+        var follows = i && lines[i - 1].list === 'ol';
+        number = follows || (number && line.n > 1) ? number + 1 : 1;
+        line.n = number;
+      });
+      return lines;
+    }
+
+    /** Строки поля. `marks` — места `{node, offset}`: получат `line` и `pos`. */
+    function model(marks) {
+      var lines = [];
+      var runs = null;      // куски текущей строки
+      var owner = null;     // её элемент
+      var size = 0;
+      var found = marks || [];
+
+      function begin(block) { if (!runs) { runs = []; owner = block; size = 0; } }
+      function add(text, on) {
+        runs.push({ text: text, b: on.b, i: on.i, u: on.u });
+        size += text.length;
+      }
+      function finish() {
+        if (!runs) return;
+        var tail = runs[runs.length - 1];
+        /* <br> в конце строки — служебный: держит её высоту. */
+        if (tail && tail.text === '\n') runs.pop();
+        var parts = [[]];
+        var starts = [0];
+        var pos = 0;
+        runs.forEach(function (run) {
+          run.text.split('\n').forEach(function (text, i) {
+            if (i) { pos++; parts.push([]); starts.push(pos); }
+            if (text) parts[parts.length - 1].push({ text: text, b: run.b, i: run.i, u: run.u });
+            pos += text.length;
+          });
+        });
+        var first = lines.length;
+        parts.forEach(function (part) {
+          var list = rich.lists && owner.getAttribute(LIST) || '';
+          lines.push({ list: list, align: !list && rich.align && owner.getAttribute(ALIGN) || '', n: +owner.getAttribute(NUMBER) || 0, runs: part, raw: null });
+        });
+        var known = parts.length === 1 && written.get(owner);
+        if (known && known.canon === global.CWDocFormat.write(lines[first])) lines[first].raw = known.raw;
+        found.forEach(function (m) {
+          if (m.at === undefined || m.line !== undefined) return;
+          var k = starts.length - 1;
+          while (k && starts[k] > m.at) k--;
+          m.line = first + k;
+          m.pos = Math.min(m.at, pos) - starts[k];
+        });
+        runs = null;
+      }
+      function mark(node, offset) {
+        found.forEach(function (m) { if (m.at === undefined && m.node === node && m.offset === offset) m.at = size; });
+      }
+      function flags(node, on) {
+        var tag = node.tagName;
+        var style = node.style || {};
+        var weight = style.fontWeight;
+        var line = style.textDecorationLine || style.textDecoration || '';
+        return {
+          b: weight ? weight === 'bold' || +weight >= 600 : on.b || tag === 'B' || tag === 'STRONG',
+          i: style.fontStyle ? style.fontStyle === 'italic' : on.i || tag === 'I' || tag === 'EM',
+          u: on.u || tag === 'U' || /underline/.test(line),
+        };
+      }
+      (function walk(parent, block, on) {
+        Array.prototype.forEach.call(parent.childNodes, function (node, i) {
+          if (runs) mark(parent, i);
+          if (node.nodeType === 3) {
+            begin(block);
+            mark(parent, i);
+            found.forEach(function (m) { if (m.node === node && m.at === undefined) m.at = size + m.offset; });
+            add(node.data, on);
+          } else if (isChip(node)) {
+            begin(block);
+            mark(parent, i);
+            add(node.getAttribute(CHIP), on);
+          } else if (node.nodeName === 'BR') {
+            begin(block);
+            mark(parent, i);
+            add('\n', on);
+          } else if (node.nodeType === 1 && /^(DIV|P|LI|UL|OL)$/.test(node.tagName)) {
+            finish();
+            if (!node.childNodes.length) begin(node);
+            walk(node, node, on);
+            finish();
+          } else if (node.nodeType === 1) {
+            begin(block);
+            mark(parent, i);
+            walk(node, block, flags(node, on));
+          }
+        });
+        if (runs) mark(parent, parent.childNodes.length);
+      })(el, el, { b: false, i: false, u: false });
+      finish();
+      if (!lines.length) lines.push({ list: '', align: '', n: 0, runs: [], raw: null });
+      found.forEach(function (m) {
+        if (m.line !== undefined) return;
+        /* Место между строками — начало следующей или конец последней. */
+        var k = m.node === el ? Math.min(m.offset, lines.length - 1) : lines.length - 1;
+        m.line = k;
+        m.pos = m.node === el && m.offset < lines.length ? 0 : sizeOf(lines[k]);
+      });
+      return lines;
+    }
+
+    function sizeOf(line) { return line.runs.reduce(function (n, run) { return n + run.text.length; }, 0); }
+
+    /** Куски строки между позициями. */
+    function cut(line, from, to) {
+      var pos = 0;
+      var out = [];
+      line.runs.forEach(function (run) {
+        var text = run.text.slice(Math.max(from - pos, 0), Math.max((to === undefined ? Infinity : to) - pos, 0));
+        if (text) out.push({ text: text, b: run.b, i: run.i, u: run.u });
+        pos += run.text.length;
+      });
+      return out;
+    }
+
+    /** Выделение строками: { lines, a, b } — начало и конец `{line, pos}`. */
+    function selected() {
+      var range = currentRange();
+      var a = { node: range.startContainer, offset: range.startOffset };
+      var b = { node: range.endContainer, offset: range.endOffset };
+      return { lines: model([a, b]), a: a, b: b };
+    }
+
+    /** Место `{line, pos}` на экране после draw(). */
+    function placeOf(point) {
+      var div = el.children[point.line];
+      var rest = point.pos;
+      var place = null;
+      (function walk(parent) {
+        Array.prototype.some.call(parent.childNodes, function (node, i) {
+          var size = node.nodeType === 3 ? node.data.length : isChip(node) ? node.getAttribute(CHIP).length : -1;
+          if (size < 0) { if (node.nodeName !== 'BR') walk(node); return !!place; }
+          if (node.nodeType === 3 && rest <= size) place = [node, rest];
+          else if (rest < size) place = [parent, i];
+          else if (rest === size) place = [parent, i + 1];
+          rest -= size;
+          return !!place;
+        });
+      })(div);
+      return place || [div, 0];
+    }
+
+    function redraw(lines, a, b) {
+      draw(lines);
+      var from = placeOf(a);
+      setCaret(from[0], from[1], true);
+      if (!b || (a.line === b.line && a.pos === b.pos)) return;
+      var to = placeOf(b);
+      global.getSelection().extend(to[0], to[1]);
+    }
+
+    /** Жирный, курсив, подчёркнутый: снять, если выделено уже всё, иначе поставить. */
+    function formatRich(flag) {
+      var s = selected();
+      if (s.a.line === s.b.line && s.a.pos === s.b.pos) {
+        /* Без выделения — для того, что сейчас наберут: это умеет сам браузер. */
+        el.focus({ preventScroll: true });
+        document.execCommand(COMMANDS[flag], false, null);
+        return;
+      }
+      var parts = s.lines.slice(s.a.line, s.b.line + 1).map(function (line, i, all) {
+        var from = i ? 0 : s.a.pos;
+        var to = i === all.length - 1 ? s.b.pos : sizeOf(line);
+        return { line: line, before: cut(line, 0, from), mid: cut(line, from, to), after: cut(line, to) };
+      });
+      var on = !parts.every(function (part) {
+        return part.mid.every(function (run) { return run[flag] || !run.text.trim(); });
+      });
+      parts.forEach(function (part) {
+        part.mid.forEach(function (run) { run[flag] = on; });
+        part.line.runs = part.before.concat(part.mid, part.after);
+        part.line.raw = null;
+      });
+      redraw(s.lines, s.a, s.b);
+      changed('format');
+    }
+
+    /** Список (`ul`, `ol`) или выравнивание для строк выделения. */
+    function block(kind) {
+      var isList = kind === 'ul' || kind === 'ol';
+      if (!rich || !(isList ? rich.lists : rich.align)) return;
+      var s = selected();
+      /* Выделение, кончающееся в начале следующей строки, её не касается. */
+      var to = s.b.line > s.a.line && !s.b.pos ? s.b.line - 1 : s.b.line;
+      var picked = s.lines.slice(s.a.line, to + 1);
+      var off = isList && picked.every(function (line) { return line.list === kind; });
+      picked.forEach(function (line) {
+        if (isList) {
+          line.list = off ? '' : kind;
+          line.align = '';
+          line.n = 0;
+        } else if (!line.list) line.align = kind === 'left' ? '' : kind;
+        else return;
+        line.raw = null;
+      });
+      redraw(s.lines, s.a, s.b);
+      changed('block');
+    }
+
+    /** Вставить текст со знаками вместо выделения. */
+    function insertRich(text) {
+      var s = selected();
+      var add = global.CWDocFormat.parse(text, rich);
+      var head = s.lines[s.a.line];
+      var left = cut(head, 0, s.a.pos);
+      var right = cut(s.lines[s.b.line], s.b.pos);
+      var tail = add[add.length - 1];
+      var like = left.length || (add.length === 1 && !add[0].list && !add[0].align) ? head : add[0];
+      add[0] = { list: like.list, align: like.align, n: like.n, runs: left.concat(add[0].runs), raw: null };
+      if (add.length === 1) tail = add[0];
+      var at = { line: s.a.line + add.length - 1, pos: sizeOf(tail) };
+      tail.runs = tail.runs.concat(right);
+      tail.raw = null;
+      s.lines.splice.apply(s.lines, [s.a.line, s.b.line - s.a.line + 1].concat(add));
+      redraw(s.lines, at);
+      changed('insertFromPaste');
+    }
+
+    /** Набранные руками знаки («**», «- ») сразу становятся оформлением: иначе
+        на экране одно, а в письме другое. */
+    function applyTypedMarks() {
+      var sel = global.getSelection();
+      if (!sel || !sel.isCollapsed || !el.contains(sel.anchorNode)) return;
+      var point = { node: sel.anchorNode, offset: sel.anchorOffset };
+      var lines = model([point]);
+      var line = lines[point.line];
+      line.runs = cut(line, 0, point.pos).concat([{ text: CARET }], cut(line, point.pos));
+      line.raw = null;
+      var next = global.CWDocFormat.parse(global.CWDocFormat.stringify(lines), rich);
+      var view = function (list) {
+        return JSON.stringify(list.map(function (l) {
+          return [l.list, l.align, global.CWDocFormat.tidy(l.runs.map(function (run) {
+            return { text: run.text.replace(CARET, ''), b: run.b, i: run.i, u: run.u };
+          }))];
+        }));
+      };
+      if (view(next) === view(lines)) return;
+      var typing = {};
+      next.some(function (l, i) {
+        var pos = 0;
+        return l.runs.some(function (run) {
+          var at = run.text.indexOf(CARET);
+          if (at < 0) { pos += run.text.length; return false; }
+          run.text = run.text.replace(CARET, '');
+          l.raw = null;
+          l.runs = l.runs.filter(function (r) { return r.text; });
+          point = { line: i, pos: pos + at };
+          typing = run;
+          return true;
+        });
+      });
+      redraw(next, point);
+      /* Знак закрыт — дальше печатается обычным: на краю <b> браузер иначе
+         продолжает жирным. */
+      Object.keys(COMMANDS).forEach(function (k) {
+        if (document.queryCommandState(COMMANDS[k]) !== !!typing[k]) document.execCommand(COMMANDS[k], false, null);
+      });
+    }
+
+    /** Номера пунктов после штатных Enter и Backspace. */
+    function syncNumbers() {
+      if (!rich || !rich.lists) return;
+      var rows = Array.prototype.map.call(el.children, function (div) {
+        return { div: div, list: div.getAttribute(LIST) || '', n: +div.getAttribute(NUMBER) || 0 };
+      });
+      renumber(rows).forEach(function (row) {
+        if (row.list === 'ol' && row.div.getAttribute(NUMBER) !== String(row.n)) row.div.setAttribute(NUMBER, row.n);
+      });
+    }
+
+    /** Строка списка под курсором, если курсор в её начале (или она пуста). */
+    function listLineAtStart() {
+      var sel = global.getSelection();
+      if (!rich || !sel || !sel.isCollapsed || !el.contains(sel.anchorNode)) return null;
+      var node = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+      var div = node.closest('[' + LIST + ']');
+      if (!div || !el.contains(div)) return null;
+      var probe = document.createRange();
+      probe.selectNodeContents(div);
+      probe.setEnd(sel.anchorNode, sel.anchorOffset);
+      return !probe.toString() && !probe.cloneContents().querySelector('[' + CHIP + ']') ? div : null;
+    }
+
+    function leaveList(div) {
+      div.removeAttribute(LIST);
+      div.removeAttribute(NUMBER);
+      changed('block');
     }
 
     /* ─── Курсор ─── */
@@ -286,14 +626,17 @@
       lastTime = time;
     }
 
-    function travel(step) {
+    function travel(step, keepFocus) {
       if (!history[at + step]) return;
       at += step;
       lastKind = '';
       var state = history[at];
+      /* С кнопки на телефоне клавиатура не должна выскакивать сама. */
+      var focus = !keepFocus || document.activeElement === el;
       render(state.value === shown ? raw : state.value);
       var place = unitsToCaret(state.caret);
-      setCaret(place[0], place[1], true);
+      if (!focus) global.getSelection().removeAllRanges();
+      setCaret(place[0], place[1], focus);
       options.onChange();
     }
 
@@ -301,6 +644,7 @@
 
     function changed(kind) {
       ensureTail();
+      syncNumbers();
       record(kind);
       options.onChange();
     }
@@ -361,6 +705,7 @@
 
     function insertPlain(text) {
       if (!text) return;
+      if (rich) { insertRich(text); return; }
       var node = document.createTextNode(text);
       insertNode(currentRange(), node, true);
       setCaret(node, node.data.length, true);
@@ -391,6 +736,12 @@
       var parent = chip.parentNode;
       var i = indexOf(chip);
       chip.remove();
+      /* Опустевший <b> убрать целиком: <br> внутри него разорвал бы строку. */
+      while (parent !== el && !parent.childNodes.length && /^(B|I|U|STRONG|EM|SPAN)$/.test(parent.tagName)) {
+        i = indexOf(parent);
+        parent = parent.parentNode;
+        parent.childNodes[i].remove();
+      }
       /* Пустой абзац без <br> схлопывается, и курсор в него не поставить. */
       if (parent !== el && !parent.childNodes.length) parent.appendChild(document.createElement('br'));
       setCaret(parent, i, focus);
@@ -424,7 +775,6 @@
 
     /** Обернуть выделение разметкой Конгрессов (`**`, `*`, `__`) или снять её. */
     function wrap(mark) {
-      if (!isText) return;
       var range = currentRange();
       var marks = [
         { node: range.startContainer, offset: range.startOffset },
@@ -447,6 +797,16 @@
       render(text);
       select(start, end);
       changed('format');
+    }
+
+    function format(flag) {
+      if (rich) { formatRich(flag); return; }
+      if (isText) { wrap(MARKS[flag]); return; }
+      if (document.activeElement !== el) {
+        var place = currentRange();
+        setCaret(place.startContainer, place.startOffset, true);
+      }
+      document.execCommand(COMMANDS[flag], false, null);
     }
 
     /** Выделить символы значения (только `text`, сразу после render()). */
@@ -477,6 +837,22 @@
         return;
       }
       if (isText && /^format/.test(type)) { e.preventDefault(); return; }
+      if (rich && /^format/.test(type)) {
+        var flag = { formatBold: 'b', formatItalic: 'i', formatUnderline: 'u' }[type];
+        var now = global.getSelection();
+        /* Без выделения — штатно; прочее (зачёркнутый, цвет) в тексте не хранится. */
+        if (flag && now && now.isCollapsed) return;
+        e.preventDefault();
+        if (flag) formatRich(flag);
+        return;
+      }
+      if (rich && (type === 'insertParagraph' || type === 'insertLineBreak')) {
+        var item = listLineAtStart();
+        /* Enter в пустом пункте кончает список. */
+        if (item && !item.textContent) { e.preventDefault(); leaveList(item); return; }
+        if (type === 'insertLineBreak') { e.preventDefault(); document.execCommand('insertParagraph'); }
+        return;
+      }
       if (isText && (type === 'insertParagraph' || type === 'insertLineBreak')) {
         e.preventDefault();
         insertBreak();
@@ -485,6 +861,8 @@
       if (type !== 'deleteContentBackward' && type !== 'deleteContentForward') return;
       var sel = global.getSelection();
       if (!sel || !sel.isCollapsed || !el.contains(sel.anchorNode)) return;
+      var start = type === 'deleteContentBackward' && listLineAtStart();
+      if (start) { e.preventDefault(); leaveList(start); return; }
       var chip = neighbourChip(sel.getRangeAt(0), type === 'deleteContentBackward');
       if (!chip) return;
       e.preventDefault();
@@ -496,10 +874,12 @@
       /* Пока слово составляется (телефон, IME), DOM не трогать. */
       if (e.isComposing) { options.onChange(); return; }
       chipifyTyped();
+      if (rich && (e.inputType === 'insertText' || !e.inputType)) applyTypedMarks();
       changed(e.inputType || 'input');
     });
     el.addEventListener('compositionend', function () {
       chipifyTyped();
+      if (rich) applyTypedMarks();
       changed('insertCompositionText');
     });
 
@@ -516,6 +896,7 @@
     function copy(e) {
       var sel = global.getSelection();
       if (!sel || sel.isCollapsed || !el.contains(sel.anchorNode)) return;
+      if (rich) { copyRich(e.clipboardData); e.preventDefault(); if (e.type === 'cut') document.execCommand('delete'); return; }
       var box = document.createElement('div');
       box.appendChild(outsideChips(sel.getRangeAt(0).cloneRange()).cloneContents());
       e.clipboardData.setData('text/plain', readText(box));
@@ -523,13 +904,28 @@
       e.preventDefault();
       if (e.type === 'cut') document.execCommand('delete');
     }
+    /** Наружу — чистый текст, в другой шаблон — запись со знаками. */
+    function copyRich(data) {
+      var s = selected();
+      var lines = s.lines.slice(s.a.line, s.b.line + 1).map(function (line, i, all) {
+        var from = i ? 0 : s.a.pos;
+        var whole = all.length > 1 && !from;
+        return { list: whole ? line.list : '', align: whole ? line.align : '', n: line.n, raw: null,
+          runs: cut(line, from, i === all.length - 1 ? s.b.pos : undefined) };
+      });
+      data.setData(CLIPBOARD, global.CWDocFormat.stringify(lines));
+      data.setData('text/plain', lines.map(function (line) {
+        return (line.list === 'ul' ? '• ' : line.list === 'ol' ? line.n + '. ' : '')
+          + line.runs.map(function (run) { return run.text; }).join('');
+      }).join('\n'));
+    }
     el.addEventListener('copy', copy);
     el.addEventListener('cut', copy);
 
-    if (isText) {
+    if (options.format !== 'html') {
       el.addEventListener('paste', function (e) {
         e.preventDefault();
-        insertPlain((e.clipboardData.getData('text/plain') || '').replace(/\r\n?/g, '\n'));
+        insertPlain(((rich && e.clipboardData.getData(CLIPBOARD)) || e.clipboardData.getData('text/plain') || '').replace(/\r\n?/g, '\n'));
       });
       el.addEventListener('drop', function (e) {
         e.preventDefault();
@@ -544,7 +940,19 @@
       setValue: setValue,
       value: value,
       insertToken: insertToken,
-      wrap: wrap,
+      format: format,
+      block: block,
+      undo: function () { travel(-1, true); },
+      redo: function () { travel(1, true); },
+      canUndo: function () { return at > 0; },
+      canRedo: function () { return at < history.length - 1; },
+      /** Как показывать `text`: `{ lists, align }` — с оформлением, null — знаками.
+          Вызывать до setValue(). */
+      setRich: function (features) {
+        rich = features || null;
+        isText = !rich;
+        el.setAttribute('data-ed-surface', rich ? 'rich' : 'text');
+      },
       /* Для перетаскивания и слежения за курсором — ниже в этом файле. */
       _remember: function (range) { last = range; active = api; },
       _caret: setCaret,

@@ -44,9 +44,10 @@ try {
   await page.waitForSelector('#screenEditor:not([hidden])');
   await page.fill('#edArea','LIVE_BODY {{assignment.title}}');
   assert.equal(await page.locator('#edArea .ed-var').count(),1,'typed variable must become a block');
-  await page.locator('#edArea').evaluate(el=>{el.focus();getSelection().setBaseAndExtent(el.firstChild,0,el.firstChild,9)});
-  await page.locator('#edTextToolbar [data-mark="**"]').dispatchEvent('mousedown');
-  assert.match(await page.locator('#edArea').innerText(),/^\*\*LIVE_BODY\*\*/);
+  await page.locator('#edArea').evaluate(el=>{el.focus();let n=el;while(n.nodeType!==3)n=n.firstChild;getSelection().setBaseAndExtent(n,0,n,9)});
+  await page.click('[data-ed-act="b"]');
+  assert.equal(await page.locator('#edArea b').innerText(),'LIVE_BODY','bold must be shown, not marked');
+  assert.doesNotMatch(await page.locator('#edArea').innerText(),/\*/);
   await page.click('#edSaveBtn');
   /* Ждать именно «Сохранено»: «Сохранение…» появляется сразу, и на медленном
      раннере CI переход на другую страницу обрывал запись в IndexedDB —
@@ -106,7 +107,7 @@ try {
   if(await head.getAttribute('aria-expanded')!=='true')await head.click();
   await mobile.page.click('[data-open="usr.live.mobile"]');
   await mobile.page.waitForSelector('#screenEditor:not([hidden])');
-  assert.equal(await mobile.page.locator('#edTextToolbar').isHidden(),false);
+  assert.equal(await mobile.page.locator('#edFormat').isHidden(),false);
   assert.equal(await mobile.page.locator('#edDeleteBtn').isHidden(),false);
   assert.equal(mobile.errors.length,0,'mobile console/page errors: '+mobile.errors.join(' | '));
   await mobile.ctx.close();

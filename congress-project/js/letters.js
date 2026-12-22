@@ -65,29 +65,13 @@ export function values(t,congress){
   let c=congress||A(),sd=sender(),p=(t.participants||[])[0]||{};
   return{sender:sd,congress:{name:congressTheme(c),theme:(c&&c.theme)||"",place:c.place||"",date:fmt(c.date),rehearsalDate:fmt(c.rehearsalDate),rehearsalTime:c.rehearsalTime||"",recordingDeadline:fmt(c.recordingDeadline),responseDeadline:fmt(c.responseDeadline)},assignment:{number:t.number,title:t.title,time:dt(t.time),type:t.kind||t.type||"",participant:p.name||"",congregation:p.congregation||"",recordingMedia:t.recordingMedia||"",recordingKind:t.recordingKind||"",notes:t.notes||""}}
 }
-export function markup(s){
-  /* Небольшой стек вместо трёх независимых regex: последовательность,
-     созданная вложенным форматированием (**жирный *курсив***), должна
-     закрывать теги в обратном порядке, а не давать пересекающийся HTML. */
-  let out="",stack=[],re=/(\*{1,3}|__)/g,last=0,m;
-  let tag=x=>x==="**"?["strong","strong"]:x==="*"?["em","em"]:["u","u"];
-  let toggle=x=>{let p=tag(x);if(stack[stack.length-1]===x){stack.pop();out+=`</${p[1]}>`}else{stack.push(x);out+=`<${p[0]}>`}};
-  while((m=re.exec(s))){out+=s.slice(last,m.index);let token=m[0];
-    if(token==="***"){
-      if(stack[stack.length-1]==="*"&&stack[stack.length-2]==="**"){toggle("*");toggle("**")}
-      else{toggle("**");toggle("*")}
-    }else toggle(token);
-    last=re.lastIndex}
-  out+=s.slice(last);
-  /* Несбалансированная авторская разметка не должна ломать весь документ. */
-  while(stack.length){let p=tag(stack.pop());out+=`</${p[1]}>`}
-  return out}
+/** Готовый текст письма → абзацы. Знаки (**, *, __) разбирает общий слой —
+    тот же разбор, что в редакторе и его предпросмотре (shared/doc-format.js). */
 export function renderPlain(text){
-  let clean=esc(text).replace(/\r\n/g,"\n").replace(/\r/g,"\n");
-  return clean.split(/\n\s*\n/g).map((b,i)=>{
+  return String(text==null?"":text).replace(/\r\n?/g,"\n").split(/\n\s*\n/g).map((b,i)=>{
     b=b.trim();
     if(!b)return"";
-    return`<p${i===0?" class='letter-header'":""}>${markup(b.replace(/\n/g,"<br>"))}</p>`
+    return`<p${i===0?" class='letter-header'":""}>${self.CWDocFormat.inline(b)}</p>`
   }).join("")
 }
 /**

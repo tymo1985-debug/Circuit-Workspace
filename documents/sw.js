@@ -55,6 +55,7 @@ const ASSETS = [
   '../shared/db.js',
   '../shared/templates.js',
   '../shared/templates/variables.js',
+  '../shared/doc-format.js',
   '../shared/doc-surface.js',
   '../shared/doc-editor.js',
   '../shared/doc-editor.css',

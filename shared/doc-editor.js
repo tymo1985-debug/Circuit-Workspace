@@ -9,8 +9,8 @@
  *
  * ПОДКЛЮЧЕНИЕ. shared/doc-editor.css, shared/i18n/doceditor.js,
  * templates/namespaces.js, templates/builtin.js, templates/variables.js,
- * templates.js, doc-surface.js, dialog.js, escape.js — и всё это же в прекэше
- * модуля.
+ * templates.js, doc-format.js, doc-surface.js, dialog.js, escape.js — и всё это
+ * же в прекэше модуля.
  *
  * ПЕРЕМЕННЫЕ — БЛОКИ. Поля правки (текст и страницы) — shared/doc-surface.js:
  * он показывает `{{ns.field}}` блоком и возвращает исходную запись. Здесь —
@@ -84,6 +84,40 @@
     'journal': ['project', 'doc'],
   };
 
+  /* Модули, чьи текстовые письма показываются с оформлением (doc-format.js).
+     Включать модуль — только вместе с его печатью, PDF и отправкой: редактор не
+     должен обещать то, чего в письме не будет. `lists` и `align` — отдельно. */
+  var RICH_BY_MODULE = {
+    'congress-project': { lists: false, align: false },
+  };
+
+  /* Кнопки над текстом: контуры 24×24 и подпись. */
+  var ICONS = {
+    undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
+    redo: 'M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3',
+    ul: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+    ol: 'M10 6h10M10 12h10M10 18h10M4 4.5L5.5 4v4.5M4 14.5c0-1.6 2.5-1.6 2.5 0 0 1.2-2.5 1.6-2.5 3h2.5',
+    left: 'M4 6h16M4 10h10M4 14h16M4 18h10',
+    center: 'M4 6h16M7 10h10M4 14h16M7 18h10',
+    right: 'M4 6h16M10 10h10M4 14h16M10 18h10',
+    justify: 'M4 6h16M4 10h16M4 14h16M4 18h16',
+  };
+  var LETTERS = { b: '<b>Ж</b>', i: '<i>К</i>', u: '<u>Ч</u>' };
+  var LABELS = {
+    undo: 'Отменить', redo: 'Повторить', b: 'Жирный', i: 'Курсив', u: 'Подчёркнутый', ul: 'Список с точками',
+    ol: 'Нумерованный список', left: 'По левому краю', center: 'По центру', right: 'По правому краю', justify: 'По ширине',
+  };
+  function toolGroup(id, acts) {
+    return '<div class="ed__format" id="' + id + '" role="group">' + acts.map(function (act) {
+      var key = 'doc.tool.' + act;
+      return '<button type="button" class="md-btn md-btn-text md-state-layer" data-ed-act="' + act + '"'
+        + ' title="' + LABELS[act] + '" aria-label="' + LABELS[act] + '" data-i18n-title="' + key + '" data-i18n-aria-label="' + key + '">'
+        + (LETTERS[act] || '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"'
+          + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + ICONS[act] + '"/></svg>')
+        + '</button>';
+    }).join('') + '</div>';
+  }
+
   /* Язык ДОКУМЕНТА (не язык интерфейса, не путать с CWDocLang, который
      отвечает за отображаемый язык UI хаба). Фиксированный список из пяти
      языков проекта — тот же порядок, что уже используется в
@@ -148,16 +182,10 @@
           <button class="ed__tab" role="tab" data-view="pages" aria-selected="false" id="edTabPages"><span data-i18n="doc.tab_pages">Страницы</span> <span id="edPagesCount"></span></button>
         </div>
         <div class="ed__toolbar">
-          <div class="ed__format" id="edTextToolbar" hidden>
-            <button type="button" class="md-btn md-btn-text md-state-layer" data-mark="**" title="Ctrl+B"><b>Ж</b></button>
-            <button type="button" class="md-btn md-btn-text md-state-layer" data-mark="*" title="Ctrl+I"><i>К</i></button>
-            <button type="button" class="md-btn md-btn-text md-state-layer" data-mark="__" title="Ctrl+U"><u>Ч</u></button>
-          </div>
-          <div class="ed__format" id="edRteToolbar" hidden>
-            <button type="button" class="md-btn md-btn-text md-state-layer" data-cmd="bold" title="Ctrl+B"><b>Ж</b></button>
-            <button type="button" class="md-btn md-btn-text md-state-layer" data-cmd="italic" title="Ctrl+I"><i>К</i></button>
-            <button type="button" class="md-btn md-btn-text md-state-layer" data-cmd="underline" title="Ctrl+U"><u>Ч</u></button>
-          </div>
+          ${toolGroup('edHistory', ['undo', 'redo'])}
+          ${toolGroup('edFormat', ['b', 'i', 'u'])}
+          ${toolGroup('edLists', ['ul', 'ol'])}
+          ${toolGroup('edAlign', ['left', 'center', 'right', 'justify'])}
           <span class="ed__toolbar-spacer"></span>
           <button type="button" class="md-btn md-btn-outlined md-state-layer" id="edVarsBtn" aria-expanded="true" aria-controls="edVars" data-i18n="doc.variables">Переменные</button>
         </div>
@@ -427,15 +455,15 @@
       var tpl = currentTpl();
       var body = columnBody(tpl, state.lang);
       var html = isHtml(tpl);
-      $('#edRteToolbar').hidden = !html;
-      $('#edTextToolbar').hidden = html;
       $('#edArea').hidden = html;
       $('#edRte').hidden = !html;
+      if (!html) textSurface.setRich(richOf(tpl));
       mainSurface().setValue(body);
       state.varsQuery = '';
       $('#edVarsSearch').value = '';
       renderVars();
       renderPages();
+      renderTools();
       renderPreview();
       baseline = self.CWTemplates.snapshot(state.id, state.lang);
       pagesShown = JSON.stringify(collectPages());
@@ -453,8 +481,27 @@
 
     function mainSurface() { return isHtml(currentTpl()) ? htmlSurface : textSurface; }
 
+    /** Показ текстового письма с оформлением: что умеет вывод его модуля. */
+    function richOf(tpl) { return isHtml(tpl) ? null : RICH_BY_MODULE[tpl.module] || null; }
+
+    /** Строка кнопок: какие группы есть у этого письма и доступна ли отмена. */
+    function renderTools() {
+      var tpl = currentTpl();
+      if (!tpl) return;
+      var editable = state.view !== 'preview';
+      var rich = richOf(tpl) || {};
+      $('#edHistory').hidden = !editable;
+      $('#edFormat').hidden = !editable;
+      $('#edLists').hidden = !editable || !rich.lists;
+      $('#edAlign').hidden = !editable || !rich.align;
+      var target = targetSurface();
+      $('[data-ed-act="undo"]').disabled = !target || !target.canUndo();
+      $('[data-ed-act="redo"]').disabled = !target || !target.canRedo();
+    }
+
     function onSurfaceChange() {
       markDirty();
+      renderTools();
       scheduleLivePreview();
     }
 
@@ -516,6 +563,7 @@
       $('#edViewEdit').closest('.ed__main').classList.toggle('ed__main--split', wide && view === 'edit');
 
       renderVarsPanel();
+      renderTools();
       if (view === 'preview' || (wide && view === 'edit')) renderPreview();
     }
 
@@ -539,7 +587,8 @@
       return data;
     }
 
-    /** Текстовый формат: те же правила, что при печати письма в Конгрессах. */
+    /** Простой текст без оформления (RICH_BY_MODULE — те письма идут через
+        CWDocFormat.html). */
     function plainToHtml(text) {
       return escapeHtml(text)
         .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
@@ -563,7 +612,8 @@
         return self.CWTemplates.render(text, demo || context.data(text, state.lang), { escape: html });
       };
       var body = fill(editorValue());
-      var out = html ? body : plainToHtml(body);
+      var rich = richOf(tpl);
+      var out = html ? body : rich ? self.CWDocFormat.html(body, rich) : plainToHtml(body);
       if (!demo) out = realPreview(out, fill);
       $('#edPreview').innerHTML = out;
     }
@@ -957,27 +1007,30 @@
         btn.addEventListener('click', function () { setView(btn.dataset.view); });
       });
 
-      $('#edRteToolbar').addEventListener('click', function (e) {
-        var btn = e.target.closest('[data-cmd]');
-        if (!btn) return;
-        $('#edRte').focus();
-        document.execCommand(btn.dataset.cmd, false, null);
+      /* Нажатие не забирает фокус у текста: иначе выделение теряется до click. */
+      $('.ed__toolbar').addEventListener('mousedown', function (e) {
+        if (e.target.closest('[data-ed-act]')) e.preventDefault();
       });
-      $('#edTextToolbar').addEventListener('mousedown', function (e) {
-        /* Не отдаём фокус кнопке: Safari/iOS иначе теряет выделение
-           до click. Форматирование выполняем сразу на pointer-down. */
-        var btn = e.target.closest('[data-mark]');
-        if (!btn) return;
-        e.preventDefault();
-        textSurface.wrap(btn.dataset.mark);
+      $('.ed__toolbar').addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-ed-act]');
+        var target = btn && targetSurface();
+        if (!target) return;
+        var act = btn.getAttribute('data-ed-act');
+        if (act === 'undo' || act === 'redo') target[act]();
+        else if (LETTERS[act]) target.format(act);
+        else target.block(act);
+      });
+      /* Страниц несколько, история у каждой своя. */
+      root.addEventListener('focusin', function (e) {
+        if (state.id && e.target.hasAttribute('data-ed-surface')) setTimeout(renderTools, 0);
       });
       $('#edArea').addEventListener('keydown', function (e) {
         if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
         /* e.code: в русской раскладке e.key — не «b». */
-        var mark = ({ KeyB: '**', KeyI: '*', KeyU: '__' })[e.code];
-        if (!mark) return;
+        var flag = ({ KeyB: 'b', KeyI: 'i', KeyU: 'u' })[e.code];
+        if (!flag) return;
         e.preventDefault();
-        textSurface.wrap(mark);
+        textSurface.format(flag);
       });
 
       $('#edVarsList').addEventListener('click', function (e) {

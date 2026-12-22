@@ -1,11 +1,11 @@
 self.CW_RELEASE = {
-  version: '0.47.66',
+  version: '0.47.67',
   changes: [
-    { module: 'congress-project', version: '4.62.0', note: 'Шаблон письма правится прямо из письма, в окне с данными этого задания' },
-    { module: 'pioneer-school', version: '1.42.0', note: 'Шаблоны приглашения, письма старейшинам и напоминания правятся прямо из письма' },
-    { module: 'journal', version: '0.32.0', note: 'Шаблон письма по проекту правится прямо из письма' },
-    { module: 'appointments', version: '5.7.34', technical: true },
-    { module: 'documents', version: '1.18.2', technical: true },
-    { module: 'archive', version: '0.5.34', technical: true },
+    { module: 'congress-project', version: '4.63.0', note: 'Шаблон письма: жирный, курсив и подчёркнутый видны сразу, без звёздочек; кнопки «Отменить» и «Повторить»' },
+    { module: 'documents', version: '1.19.0', note: 'Редактор шаблонов: кнопки «Отменить» и «Повторить», письма Конгрессов — с оформлением' },
+    { module: 'pioneer-school', version: '1.42.1', technical: true },
+    { module: 'journal', version: '0.32.1', technical: true },
+    { module: 'appointments', version: '5.7.35', technical: true },
+    { module: 'archive', version: '0.5.35', technical: true },
   ],
 };

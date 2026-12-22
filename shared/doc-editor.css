@@ -180,7 +180,16 @@
    никакого видимого эффекта. Сама логика execCommand()/#edRte не менялась —
    это чистый fix видимости. */
 .ed__format[hidden] { display: none; }
-.ed__format .md-btn { min-width: 44px; }
+.ed__format .md-btn { min-width: 44px; padding: 0 10px; }
+.ed__format .md-btn:disabled { opacity: .38; }
+.ed__format svg { display: block; }
+.ed__format + .ed__format:not([hidden]) { border-left: 1px solid var(--md-outline-variant); padding-left: 8px; }
+/* Телефон: кнопки и «Переменные» — в одну строку, цель касания прежняя. */
+@media (max-width: 600px) {
+  .ed__toolbar { gap: 4px; }
+  .ed__format { gap: 0; }
+  .ed__format + .ed__format:not([hidden]) { padding-left: 4px; }
+}
 
 .ed__area, .ed__rte {
   width: 100%; min-height: 360px; padding: 14px 16px;
@@ -189,6 +198,14 @@
 }
 /* `pre-wrap`: в текстовом формате переносы и пробелы — часть значения. */
 .ed__area { font: 400 14px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Письмо с оформлением (`rich`): строка — свой <div>, знаков не видно. */
+.ed__area[data-ed-surface="rich"] { font: var(--cw-paper-font); line-height: 1.7; }
+[data-ed-surface="rich"] > [data-ed-align="right"] { text-align: right; }
+[data-ed-surface="rich"] > [data-ed-align="center"] { text-align: center; }
+[data-ed-surface="rich"] > [data-ed-align="justify"] { text-align: justify; }
+[data-ed-surface="rich"] > [data-ed-list] { position: relative; padding-left: 32px; }
+[data-ed-surface="rich"] > [data-ed-list]::before { position: absolute; left: 0; width: 26px; text-align: right; content: '•'; }
+[data-ed-surface="rich"] > [data-ed-list="ol"]::before { content: attr(data-ed-n) '.'; }
 .ed__rte { font: var(--cw-paper-font); line-height: 1.7; overflow-wrap: anywhere; }
 .ed__area:focus, .ed__rte:focus { outline: none; border: 2px solid var(--md-primary); }
 .ed__rte div { margin: 0 0 10px; }
