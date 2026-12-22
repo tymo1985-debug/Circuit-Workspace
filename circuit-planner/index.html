@@ -14,6 +14,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="../shared/style.css">
+<link rel="stylesheet" href="../shared/doc-editor.css">
 <!-- Реестр версий хаба (self.CW_VERSION / self.CW_MODULES). Подключается ПЕРВЫМ
      среди общих скриптов: его читает ../shared/backup.js, записывая версии
      хаба и модуля в метаданные резервной копии. Без него бэкап из Клиндария
@@ -55,6 +56,11 @@
 <script src="../shared/print.js"></script>
 <!-- Язык документа (формуляр визита, письмо) — отдельно от языка интерфейса. -->
 <script src="../shared/escape.js"></script>
+<!-- Редактор шаблонов в окне «Шаблон для всех» (ui/template-window.js). -->
+<script src="../shared/i18n/doceditor.js"></script>
+<script src="../shared/templates/variables.js"></script>
+<script src="../shared/doc-surface.js"></script>
+<script src="../shared/doc-editor.js"></script>
 <!-- Загрузчик ПДФ-стека. Сам он крошечный и нужен на старте: App.pdf.ensure()
      зовут обработчики кнопок. Тяжёлое, что он тянет, в разметке отсутствует
      намеренно — см. shared/pdfstack.js и scripts/check-lazy-pdf.mjs. -->
@@ -360,15 +366,15 @@
   <div class="modal" id="letterModal" hidden>
     <div class="modal-card">
       <div class="modal-head"><div><h3 data-i18n="cp.letter_before_visit">Письмо перед визитом</h3><div class="modal-sub" id="letterModalSub">—</div></div><button class="icon-btn" id="letterModalCloseBtn" type="button" aria-label="Закрыть" data-i18n-aria-label="cp.a_close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
-      <div data-i18n="cp.email_entry_hint" class="small" style="margin-bottom:10px">Текст самого email-сообщения для этого визита — сохраняется вместе с ним. Само письмо (PDF) и график визита прикладываются отдельными кнопками ниже — их текст редактируется в Настройках → Письмо.</div>
+      <div data-i18n="cp.email_entry_hint" class="small" style="margin-bottom:10px">Текст самого email-сообщения для этого визита — сохраняется вместе с ним. Само письмо (PDF) и график визита прикладываются отдельными кнопками ниже.</div>
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><label data-i18n="cp.email_lang" class="small" for="letterEmailLangSelect">Язык письма</label><select id="letterEmailLangSelect"><option value="uk">Українська</option><option value="ru">Русский</option><option value="de">Deutsch</option><option value="pl">Polski</option><option value="en">English</option></select></div>
       <div class="small" id="letterEmailLangNote" style="margin-bottom:10px;color:var(--md-on-surface-variant)" hidden></div>
       <label data-i18n="cp.letter_subject" class="small" for="letterSubjectInput">Тема письма</label>
       <div style="display:flex;gap:6px;margin-top:6px;margin-bottom:14px"><input id="letterSubjectInput" type="text" style="flex:1" /><button class="icon-btn copy-btn" type="button" data-copy-input="letterSubjectInput" title="Скопировать тему" data-i18n-title="cp.a_copy_subject" aria-label="Скопировать тему" data-i18n-aria-label="cp.a_copy_subject"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button></div>
       <label data-i18n="cp.email_text" class="small" for="letterEmailBodyInput">Текст email-сообщения</label>
       <textarea id="letterEmailBodyInput" rows="10" style="font-family:inherit;margin-top:6px"></textarea>
-      <div data-i18n="cp.entry_text_hint" class="small" style="margin-top:6px;color:var(--md-on-surface-variant)">Этот текст сохранён именно для данной записи и с этого момента не следует за изменениями шаблона по умолчанию в Настройках. Если недавно менял шаблон по умолчанию и хочешь применить его здесь — используй кнопку ниже (текущий текст будет заменён).</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button data-i18n="cp.replace_with_default" class="md-btn md-btn-outlined md-state-layer" id="letterEmailBodyResetToDefaultBtn" type="button">↺ Заменить на текущий текст по умолчанию</button><button class="md-btn md-btn-outlined md-state-layer copy-btn" type="button" data-copy-input="letterEmailBodyInput" title="Скопировать текст сообщения" data-i18n-title="cp.a_copy_body" aria-label="Скопировать текст сообщения" data-i18n-aria-label="cp.a_copy_body"><span data-i18n="cp.copy_text">Скопировать текст</span></button></div>
+      <div data-i18n="cp.entry_text_hint" class="small" style="margin-top:6px;color:var(--md-on-surface-variant)">Этот текст сохранён именно для данной записи и с этого момента не следует за изменениями шаблона по умолчанию. Если недавно менял шаблон по умолчанию и хочешь применить его здесь — используй кнопку ниже (текущий текст будет заменён).</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button data-i18n="cp.replace_with_default" class="md-btn md-btn-outlined md-state-layer" id="letterEmailBodyResetToDefaultBtn" type="button">↺ Заменить на текущий текст по умолчанию</button><button data-i18n="cp.docs_edit_template" class="md-btn md-btn-outlined md-state-layer" id="letterEmailTemplateBtn" type="button">Шаблон для всех</button><button class="md-btn md-btn-outlined md-state-layer copy-btn" type="button" data-copy-input="letterEmailBodyInput" title="Скопировать текст сообщения" data-i18n-title="cp.a_copy_body" aria-label="Скопировать текст сообщения" data-i18n-aria-label="cp.a_copy_body"><span data-i18n="cp.copy_text">Скопировать текст</span></button></div>
       <div class="small" id="letterAttachStatus" style="margin-top:8px"></div>
       <div class="editor-actions"><button data-i18n="cp.attach_pdf" class="md-btn md-btn-outlined md-state-layer" id="letterPreviewPdfBtn" type="button">Прикрепить PDF-документ</button><button data-i18n="cp.attach_schedule" class="md-btn md-btn-outlined md-state-layer" id="letterAttachPdfBtn" type="button">Прикрепить график визитов</button><button data-i18n="cp.docs_save_manual" class="md-btn md-btn-outlined md-state-layer" id="letterSnapshotBtn" type="button">Сохранить в историю</button><button data-i18n="cp.send_email" class="md-btn md-btn-filled md-state-layer" id="letterSendBtn" type="button">Отправить электронное письмо</button></div>
     </div>
@@ -389,7 +395,11 @@
         <div id="composerPaperTail" class="cp-doc-tail" hidden></div>
       </div>
       <div class="editor-actions cp-doc-actions">
-        <button data-i18n="cp.docs_edit_once" class="md-btn md-btn-text md-state-layer" id="composerEditBtn" type="button">Править разово</button>
+        <div class="cp-doc-edit" role="group" aria-labelledby="composerEditLabel">
+          <span class="small" id="composerEditLabel" data-i18n="cp.docs_edit_label">Изменить текст:</span>
+          <button data-i18n="cp.docs_edit_once" class="md-btn md-btn-outlined md-state-layer" id="composerEditBtn" type="button">Только это письмо</button>
+          <button data-i18n="cp.docs_edit_template" class="md-btn md-btn-outlined md-state-layer" id="composerTemplateBtn" type="button">Шаблон для всех</button>
+        </div>
         <button data-i18n="cp.docs_copy_subject" class="md-btn md-btn-outlined md-state-layer" id="composerCopySubjectBtn" type="button" hidden>Копировать тему</button>
         <button data-i18n="cp.docs_copy_text" class="md-btn md-btn-outlined md-state-layer" id="composerCopyTextBtn" type="button">Копировать текст</button>
         <button data-i18n="cp.docs_print" class="md-btn md-btn-outlined md-state-layer" id="composerPrintBtn" type="button">Печать</button>
@@ -519,6 +529,7 @@
        порвалась бы молча. -->
   <script src="ui/calendar-styles.js"></script>
   <script src="ui/doc-templates.js"></script>
+  <script src="ui/template-window.js"></script>
   <script src="ui/modals.js"></script>
   <script src="ui/ui-aux.js"></script>
   <script src="ui/overview.js"></script>

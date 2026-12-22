@@ -15,7 +15,9 @@
  *   CWDialog.alert(message, { title, okLabel })            → Promise<void>
  *   CWDialog.confirm(message, { title, okLabel, danger })  → Promise<boolean>
  *   CWDialog.prompt(message, { title, value, okLabel })    → Promise<string|null>
- *   CWDialog.toast(message, { actionLabel, onAction, timeout }) → { dismiss }
+ *   CWDialog.toast(message, { actionLabel, onAction, timeout, container }) → { dismiss }
+ *     container — открытый <dialog>, из которого показана полоса: снаружи она
+ *     лежала бы под ним и не нажималась. По умолчанию — body.
  *
  * Диалоги идут по очереди: следующий открывается, когда закрыт предыдущий.
  * Esc и клик мимо = «Отмена». Полоса — одна: новая заменяет прежнюю.
@@ -127,15 +129,18 @@
     });
   }
 
-  function host() {
+  function host(container) {
     var h = doc.getElementById('cwToastHost');
-    if (h) return h;
+    if (h) {
+      if (h.parentNode !== (container || doc.body)) (container || doc.body).appendChild(h);
+      return h;
+    }
     h = doc.createElement('div');
     h.id = 'cwToastHost';
     h.className = 'cw-toast-host';
     h.setAttribute('role', 'status');
     h.setAttribute('aria-live', 'polite');
-    doc.body.appendChild(h);
+    (container || doc.body).appendChild(h);
     return h;
   }
 
@@ -168,7 +173,7 @@
       });
       el.appendChild(b);
     }
-    host().appendChild(el);
+    host(opts.container).appendChild(el);
     toastState = state;
     var ms = typeof opts.timeout === 'number' ? opts.timeout : (opts.onAction ? 10000 : 4000);
     state.timer = setTimeout(function () { if (toastState === state) dismissToast(); }, ms);

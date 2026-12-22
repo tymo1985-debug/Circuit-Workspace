@@ -532,6 +532,8 @@ body::before{display:none !important}
    уезжала за левый край карточки. Свой класс, чтобы не трогать .editor-actions
    в остальных модалках модуля. */
 .cp-doc-actions{flex-wrap:wrap;justify-content:flex-start}
+.cp-doc-edit{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+@media (max-width: 600px){.cp-doc-edit .small{flex:1 1 100%}.cp-doc-edit .md-btn{flex:1 1 0;padding-inline:8px}}
 .cp-doc-head{margin-bottom:18px;color:#16251d}
 .cp-doc-head .cp-doc-sender{text-align:right;font-size:11px;color:#556;white-space:pre-line;margin-bottom:16px}
 .cp-doc-head .cp-doc-salutation{font-weight:700}

@@ -2134,7 +2134,7 @@
           'letterModal','letterModalSub','letterEmailLangSelect','letterEmailLangNote','letterModalCloseBtn','letterEmailBodyInput','letterAttachStatus','letterPreviewPdfBtn','letterAttachPdfBtn','letterSendBtn','letterEmailBodyResetToDefaultBtn','letterSubjectInput','letterSnapshotBtn',
           'visitDocsModal','visitDocsSub','visitDocsList','visitDocsCloseBtn','visitDocsCloseBtn2',
           'composerModal','composerTitle','composerSub','composerSubject','composerPaper','composerCloseBtn',
-          'composerEditBtn','composerCopySubjectBtn','composerCopyTextBtn','composerPrintBtn','composerPdfBtn','composerSaveBtn','composerPaperHead','composerPaperTail',
+          'composerEditBtn','composerTemplateBtn','letterEmailTemplateBtn','composerCopySubjectBtn','composerCopyTextBtn','composerPrintBtn','composerPdfBtn','composerSaveBtn','composerPaperHead','composerPaperTail',
           'themeSelect',
           'calendarPrintBtn','calendarExportBtn','backupBtn','resetAppBtn','importInput','letterReminderDaysSelect','holidayCountries','serviceYearList','nextYearHint','backupStatusLine','pdfModal','pdfModalCloseBtn',
           'pdfCancelBtn','pdfExportConfirmBtn','pdfRangeCard','pdfRangeStartInput','pdfRangeEndInput','pdfRangeHelp','pdfHint',
@@ -4084,6 +4084,7 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
 
         App.state.composer = {
           entryId: entry.id,
+          itemId,
           key,
           item: menuItem,
           doc: built,
@@ -4125,24 +4126,25 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
        * «Дорогі брати!». Ровно то, что рисует `buildLetterPdfDoc` перед телом.
        * В редактируемое тело не входит — иначе после разовой правки шапка
        * попала бы в PDF дважды. Только письмо: у e-mail своя тема, у отдельной
-       * страницы шапки нет.
+       * страницы шапки нет. `bodyHtml` — текст, который ещё не сохранён (окно
+       * «Шаблон для всех»): по нему определяется язык даты и обращения.
        */
-      composerHeadHtml(menuItem, entry, event) {
+      composerHeadHtml(menuItem, entry, event, bodyHtml) {
         if (menuItem.kind !== 'letter') return '';
         const esc = App.utils.escapeHtml;
         const sender = App.shared.sender();
         const lines = [sender.name, sender.address, sender.phone1, sender.email].filter(Boolean);
         const salutation = this.substitutePlaceholders(this.getSalutationFor(menuItem.suffix), entry, event);
-        const frame = this.letterFrame(entry, event, this.substitutePlaceholders(this.getLetterTemplateFor(event?.visitType), entry, event));
+        const frame = this.letterFrame(entry, event, bodyHtml || this.substitutePlaceholders(this.getLetterTemplateFor(event?.visitType), entry, event));
         return `<div class="cp-doc-sender">${lines.map(esc).join('\n')}</div>`
           + `<div class="cp-doc-salutation">${esc(salutation)}</div>`
           + `<div class="cp-doc-date">${esc(frame.today)}</div>`
           + `<div class="cp-doc-greeting" style="margin-top:12px">${frame.greeting}</div>`;
       },
       /** Заключение письма для предпросмотра и печати — то же, что дописывает PDF. */
-      composerTailHtml(menuItem, entry, event) {
+      composerTailHtml(menuItem, entry, event, bodyHtml) {
         if (menuItem.kind !== 'letter') return '';
-        return this.letterFrame(entry, event, this.substitutePlaceholders(this.getLetterTemplateFor(event?.visitType), entry, event)).closing;
+        return this.letterFrame(entry, event, bodyHtml || this.substitutePlaceholders(this.getLetterTemplateFor(event?.visitType), entry, event)).closing;
       },
       /** Фактический язык документа для пункта меню (см. docActualLang). */
       docActualLangFor(menuItem) {
@@ -4808,6 +4810,8 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
           App.utils.toast(App.utils.t('docs_edit_hint'));
         }
       });
+      App.els.composerTemplateBtn?.addEventListener('click', () => App.ui.editComposerTemplate());
+      App.els.letterEmailTemplateBtn?.addEventListener('click', () => App.ui.editLetterEmailTemplate());
       App.els.composerCopySubjectBtn?.addEventListener('click', () => {
         const doc = App.ui.composerCurrent();
         if (!doc || !doc.subject) return;
@@ -4992,7 +4996,8 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
         if (modal === App.els.letterModal) App.ui.closeLetterModal();
         else modal.hidden = true;
       }));
-      window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { App.ui.hideDayPopover(true); App.ui.closeCalendarEditor(); App.ui.closeModal(App.els.eventEditorModal); App.ui.closeModal(App.els.visitFormModal); App.ui.closeLetterModal(); App.ui.closeModal(App.els.historyModal); App.actions.closePdf(); if (App.els.exportModal) App.els.exportModal.hidden = true; App.ui.closeMobileMenu(); } });
+      /* Открыт <dialog> (вопрос, окно шаблона) — Escape относится к нему, окно под ним остаётся. */
+      window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { App.ui.hideDayPopover(true); App.ui.closeCalendarEditor(); App.ui.closeModal(App.els.eventEditorModal); App.ui.closeModal(App.els.visitFormModal); App.ui.closeLetterModal(); App.ui.closeModal(App.els.historyModal); App.actions.closePdf(); if (App.els.exportModal) App.els.exportModal.hidden = true; App.ui.closeMobileMenu(); } });
     },
 
     /* --- Мост к общей локализации хаба (shared/i18n.js) --------------------

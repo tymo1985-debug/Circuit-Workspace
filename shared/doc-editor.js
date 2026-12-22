@@ -19,6 +19,16 @@
  *   var editor = CWDocEditor.mount(hostElement, { onClose, onDeleted });
  *   editor.open(templateId).then(function (opened) { … });
  *
+ * В ОКНЕ поверх модуля (фаза 2) — тот же редактор, монтировать не нужно:
+ *
+ *   CWDocEditor.openWindow(templateId, {
+ *     label,               // чьи данные в предпросмотре: «Собрание · 12 января»
+ *     lang, view,          // колонка языка; 'edit' (по умолчанию) или 'pages'
+ *     data(text, lang),    // настоящие значения переменных
+ *     frame(html, lang),   // { before, after } — готовая разметка вокруг текста
+ *     onClose(saved),      // saved — было ли хоть одно сохранение
+ *   }).then(function (opened) { … });
+ *
  * Один экземпляр на страницу: внутри есть id (все с префиксом `ed`).
  *
  * ЗАЩИТА ОТ ЗАТИРАНИЯ. Перед показом текста хранилище перечитывается, а при
@@ -35,7 +45,8 @@
   /* Нет CWDialog — на вопрос ответ «нет»: без согласия ничего не выполняется. */
   var dialog = {
     confirm: function (m, o) { return global.CWDialog ? global.CWDialog.confirm(m, o) : Promise.resolve(false); },
-    undo: function (m, run) { if (global.CWDialog) global.CWDialog.toast(m, { onAction: run }); },
+    /* `host` — редактор: в окне полоса из body лежала бы под ним, ненажимаемая. */
+    undo: function (m, run, host) { if (global.CWDialog) global.CWDialog.toast(m, { onAction: run, container: host.closest('dialog') }); },
   };
 
   /* Человеческие названия системных шаблонов. Записи в builtin.js несут
@@ -185,6 +196,9 @@
 
     var state = { id: null, lang: null, view: 'edit', dirty: false, varsQuery: '' };
 
+    /* Настоящие данные для предпросмотра (openWindow); null — примеры из реестра. */
+    var context = null;
+
     /* Что было в хранилище, когда текст показали: `expect` для сохранения. */
     var baseline = null;
     var pagesShown = '[]';
@@ -295,19 +309,20 @@
     }
 
     /** @returns {Promise<boolean>} открыт ли шаблон (нет такого id или за это
-        время открыли другой — false). */
-    function open(id) {
+        время открыли другой — false). `ctx` — поля openWindow(). */
+    function open(id, ctx) {
       var my = ++openSeq;
-      return fresh().then(function () { return my === openSeq && show(id); });
+      return fresh().then(function () { return my === openSeq && show(id, ctx || null); });
     }
 
-    function show(id) {
+    function show(id, ctx) {
       var tpl = self.CWTemplates.get(id);
       if (!tpl) return false;
+      context = ctx;
       state.id = id;
       state.dirty = false;
       var langs = Object.keys(tpl.translations || {});
-      var wanted = self.CWDocLang ? self.CWDocLang.get() : null;
+      var wanted = (ctx && ctx.lang) || (self.CWDocLang ? self.CWDocLang.get() : null);
       state.lang = langs.indexOf(wanted) >= 0 ? wanted : langs[0];
       $('#edTitle').textContent = nameOf(tpl);
       renderOrigin(tpl);
@@ -323,7 +338,7 @@
       editorStatus(null, null);
       renderLangs();
       loadColumn();
-      setView('edit');
+      setView(ctx && ctx.view === 'pages' && !$('#edTabPages').hidden ? 'pages' : 'edit');
       return true;
     }
 
@@ -340,6 +355,7 @@
       openSeq++;
       state.id = null;
       state.dirty = false;
+      context = null;
     }
 
     /** Несохранённая правка теряется безвозвратно — уйти только после согласия.
@@ -487,8 +503,9 @@
          #edViewPreview структурно, чтобы верхний край поля слева и
          preview-card справа совпадали на split). Видна ровно на вкладке
          «Предпросмотр», независимо от wide/mobile — тот же экран
-         концептуально, просто разной ширины. */
-      $('#edPreviewHint').hidden = view !== 'preview';
+         концептуально, просто разной ширины. С настоящими данными подсказка
+         нужна и рядом с текстом: она объясняет, что в листе правится не здесь. */
+      $('#edPreviewHint').hidden = !(view === 'preview' || (context && wide && view === 'edit'));
 
       /* Класс включает grid-раскладку в две колонки — только когда реально
          нужен split (wide + «Текст»). CSS ничего не решает о видимости сам;
@@ -535,8 +552,24 @@
          показало бы `&amp;` вместо `&`. Флаг ставится по формату шаблона —
          движку формат неизвестен. */
       var html = isHtml(tpl);
-      var body = self.CWTemplates.render(editorValue(), demoData(), { escape: html });
-      $('#edPreview').innerHTML = html ? body : plainToHtml(body);
+      var demo = context && context.data ? null : demoData();
+      var fill = function (text) {
+        return self.CWTemplates.render(text, demo || context.data(text, state.lang), { escape: html });
+      };
+      var body = fill(editorValue());
+      var out = html ? body : plainToHtml(body);
+      if (!demo) out = realPreview(out, fill);
+      $('#edPreview').innerHTML = out;
+    }
+
+    /** Лист целиком, каким его получит адресат: вокруг текста — части из других
+        шаблонов (их даёт модуль), после него — страницы этого же. */
+    function realPreview(body, fill) {
+      var frame = (context.frame && context.frame(body, state.lang)) || {};
+      var part = function (html) { return html ? '<div class="ed__frame">' + html + '</div>' : ''; };
+      return part(frame.before) + body + part(frame.after) + collectPages().map(function (page, i) {
+        return '<div class="ed__page-break">' + escapeHtml(page.title || t('doc.page_n', { n: i + 2 })) + '</div>' + fill(page.html);
+      }).join('');
     }
 
     /* ─── Переменные ───
@@ -771,6 +804,7 @@
         /* Печатали, пока шла запись, — эта часть ещё не сохранена. */
         state.dirty = seq !== editSeq;
         done();
+        if (opts.onSaved) opts.onSaved();
         if (state.dirty) editorStatus('doc.status_unsaved', 'dirty');
       }).catch(function (error) {
         saving = false;
@@ -890,9 +924,11 @@
         if (e.target.closest('#edLangMenu')) return;
         closeLangMenu(false);
       });
-      document.addEventListener('keydown', function (e) {
+      root.addEventListener('keydown', function (e) {
         if (!isLangMenuOpen()) return;
         if (e.key === 'Escape') {
+          /* preventDefault — иначе тем же Escape браузер закроет и окно. */
+          e.preventDefault();
           e.stopPropagation();
           closeLangMenu(true);
           return;
@@ -976,7 +1012,7 @@
           pagesDraft = now;
           renderPagesFromDraft();
           markDirty();
-        });
+        }, root);
       });
 
       $('#edAddPageBtn').addEventListener('click', function () {
@@ -1026,5 +1062,97 @@
     return mounted;
   }
 
-  global.CWDocEditor = { mount: mount, nameOf: nameOf };
+  /* ─── Окно поверх модуля ─── */
+
+  var win = null;
+
+  function buildWindow() {
+    var dlg = document.createElement('dialog');
+    dlg.className = 'md-dialog ed-window';
+    dlg.setAttribute('aria-labelledby', 'edWindowTitle');
+    dlg.setAttribute('aria-describedby', 'edWindowSub');
+    document.body.appendChild(dlg);
+
+    var box = { dlg: dlg, ctx: null, saved: false, editor: null };
+
+    function finish() {
+      var ctx = box.ctx;
+      var saved = box.saved;
+      box.ctx = null;
+      box.editor.close();
+      if (dlg.open) dlg.close();
+      if (ctx && ctx.onClose) ctx.onClose(saved);
+    }
+    function leave() { box.editor.guardLeave(finish); }
+
+    box.editor = mount(dlg, {
+      onClose: finish,
+      onDeleted: function () { box.saved = true; finish(); },
+      onSaved: function () { box.saved = true; },
+    });
+    /* Корень редактора — само окно: «Сохранить» переезжает в его шапку, чтобы
+       не уезжать вместе с длинным письмом. */
+    var body = document.createElement('div');
+    body.className = 'ed-window__body';
+    while (dlg.firstChild) body.appendChild(dlg.firstChild);
+    var head = document.createElement('div');
+    head.className = 'ed-window__head';
+    head.innerHTML = '<h2 class="ed-window__title" id="edWindowTitle" data-i18n="doc.win_title">Шаблон для всех</h2>'
+      + '<button type="button" class="md-icon-btn md-state-layer" id="edWindowClose" aria-label="Закрыть" data-i18n-aria-label="common.close"><span aria-hidden="true">✕</span></button>';
+    head.insertBefore(body.querySelector('.ed__save-group'), head.lastChild);
+    var sub = document.createElement('p');
+    sub.className = 'ed__hint';
+    sub.id = 'edWindowSub';
+    body.insertBefore(sub, body.firstChild);
+    dlg.appendChild(head);
+    dlg.appendChild(body);
+    /* Подпись кнопки — часть защиты: из окна письма правится общий текст. */
+    dlg.querySelector('#edSaveBtn').setAttribute('data-i18n', 'doc.win_save');
+    if (global.CWI18n && global.CWI18n.apply) global.CWI18n.apply(dlg);
+
+    dlg.querySelector('#edWindowClose').addEventListener('click', leave);
+    /* Escape не доходит до модуля: там он закрыл бы окно письма под этим. */
+    dlg.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      leave();
+    });
+    dlg.addEventListener('cancel', function (e) {
+      if (e.target !== dlg) return;
+      e.preventDefault();
+      leave();
+    });
+    /* «Назад» на Android браузер вправе выполнить и без согласия страницы:
+       с несохранённой правкой окно возвращается и спрашивает. */
+    dlg.addEventListener('close', function (e) {
+      if (e.target !== dlg || !box.ctx) return;
+      if (!box.editor.isDirty()) { finish(); return; }
+      dlg.showModal();
+      leave();
+    });
+    return box;
+  }
+
+  /** @returns {Promise<boolean>} открыто ли окно (нет такого шаблона или окно
+      уже открыто — false). */
+  function openWindow(id, ctx) {
+    if (!win) win = buildWindow();
+    if (win.ctx) return Promise.resolve(false);
+    return win.editor.open(id, ctx || {}).then(function (opened) {
+      if (!opened || win.ctx) return false;
+      win.ctx = ctx || {};
+      win.saved = false;
+      win.dlg.querySelector('#edWindowSub').textContent = t(win.ctx.label ? 'doc.win_sub' : 'doc.win_sub_plain', { label: win.ctx.label });
+      var hint = win.dlg.querySelector('#edPreviewHint');
+      var hintKey = win.ctx.frame ? 'doc.preview_hint_frame' : win.ctx.data ? 'doc.preview_hint_real' : 'doc.preview_hint';
+      hint.setAttribute('data-i18n', hintKey);
+      hint.textContent = t(hintKey);
+      win.dlg.showModal();
+      win.dlg.querySelector('.ed-window__body').scrollTop = 0;
+      return true;
+    });
+  }
+
+  global.CWDocEditor = { mount: mount, nameOf: nameOf, openWindow: openWindow };
 })(typeof self !== 'undefined' ? self : this);

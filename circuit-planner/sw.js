@@ -41,6 +41,7 @@ const APP_SHELL_URLS = [
   // в App.ui после применения частей (shared/AGENTS.md, п.2 «Прекэш»).
   './ui/calendar-styles.js',
   './ui/doc-templates.js',
+  './ui/template-window.js',
   './ui/modals.js',
   './ui/ui-aux.js',
   './ui/overview.js',
@@ -85,6 +86,9 @@ const APP_SHELL_URLS = [
   '../shared/parked.js',
   '../shared/snapshots.js',
   '../shared/templates.js','../shared/templates/namespaces.js','../shared/templates/builtin.js',
+  // Редактор шаблонов в окне: без него офлайн кнопка «Шаблон для всех» молчала бы.
+  '../shared/templates/variables.js','../shared/i18n/doceditor.js',
+  '../shared/doc-surface.js','../shared/doc-editor.js','../shared/doc-editor.css',
   '../shared/documents.js',
   '../shared/docsview.js',
   '../shared/print.js',

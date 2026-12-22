@@ -123,6 +123,7 @@
      колонку и обрезалась визуально. */
   .ed__main--split > .ed__tabs,
   .ed__main--split > .ed__toolbar,
+  .ed__main--split > .ed__hint,
   .ed__main--split > .ed-vars {
     grid-column: 1 / -1;
   }
@@ -272,4 +273,54 @@
   .ed-vars__search { flex: 1 1 auto; font-size: 16px; }
   .ed-vars__list { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
   .ed-vars__list .ed-var { flex: 0 0 auto; min-height: 44px; padding: 0 14px; font-size: 14px; white-space: nowrap; touch-action: pan-x; }
+}
+
+/* ─── Предпросмотр с настоящими данными (openWindow) ───
+   Обращение, дата, подпись — из других шаблонов: бледнее, чтобы было видно,
+   что в этом окне они не правятся. */
+.ed__frame, .ed__frame * { color: color-mix(in srgb, var(--cw-paper-ink) 68%, var(--cw-paper-bg)); }
+.ed__page-break {
+  margin: 24px 0 16px; padding-top: 10px; border-top: 1px dashed currentColor;
+  font: 500 12px/16px var(--md-font-family); color: color-mix(in srgb, var(--cw-paper-ink) 68%, var(--cw-paper-bg));
+}
+
+/* ─── Окно поверх модуля ───
+   Прокручивается тело; шапка с «Сохранить» и «Закрыть» стоит.
+   `--cw-topbar-h: 0`: панель переменных прилипает к верху этого тела, а не под
+   шапку страницы. */
+.ed-window {
+  --cw-topbar-h: 0px;
+  width: min(1240px, calc(100vw - 32px)); max-width: none;
+  height: calc(100dvh - 32px); max-height: none; overflow: hidden;
+}
+.ed-window[open] { display: flex; flex-direction: column; }
+.ed-window__head {
+  display: flex; align-items: center; gap: 12px; padding: 12px 24px;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+.ed-window__title { flex: 1 1 auto; min-width: 0; margin: 0; font: 500 18px/24px var(--md-font-family); }
+.ed-window__head > .ed__save-group { flex: 0 1 auto; flex-direction: row-reverse; align-items: center; gap: 12px; }
+.ed-window__head > .md-icon-btn { flex: 0 0 auto; }
+.ed-window__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px 24px; }
+/* Отступ сверху — у строки, а не у тела: над прилипшей панелью иначе видна
+   полоска текста. */
+#edWindowSub { padding-top: 12px; }
+/* Закрывает окно его собственная кнопка; язык — в строке с названием. */
+.ed-window #edBackBtn { display: none; }
+.ed-window .ed__head {
+  grid-template-columns: auto auto auto 1fr auto auto;
+  grid-template-areas: "title badgeslot lang spacer reset delete";
+  margin-bottom: 4px;
+}
+.ed-window #edLangMenu { margin-top: 0; }
+.ed-window .ed__main--split { row-gap: 0; }
+@media (max-width: 600px) {
+  .ed-window { width: 100vw; height: 100dvh; border-radius: 0; }
+  .ed-window__head { padding: calc(8px + env(safe-area-inset-top, 0px)) 8px 8px 16px; gap: 8px; }
+  .ed-window__head > .ed__save-group { flex-direction: column; align-items: flex-end; gap: 2px; }
+  .ed-window__body { padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
+  .ed-window .ed__head {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "title title" "badgeslot lang" "reset reset" "delete delete";
+  }
 }

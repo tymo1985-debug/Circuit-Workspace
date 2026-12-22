@@ -5,6 +5,7 @@
  * Аудит 09 U5, срез 2: в Клиндарии нет системных окон браузера. Каждый
  * вопрос — общий диалог CWDialog; «Отмена» ничего не меняет, «ОК» выполняет
  * действие. Ответ на диалог — со стороны теста (scripts/lib/cw-dialog.mjs).
+ * Разделы 5–9 — окно «Шаблон для всех» (фаза 2 редактора шаблонов).
  *
  *   node scripts/live-planner-dialogs.mjs   (playwright-core + Chromium)
  */
@@ -101,7 +102,108 @@ cwAnswer = true;
 await page.evaluate(() => App.actions.deleteAllEventTemplates());
 ok('все собрания удалены после «ОК»', await page.evaluate(() => App.state.app.events.length === 0));
 
-console.log('\n5. Без системных окон');
+/* ─── Окно «Шаблон для всех» ─── */
+const LETTER = 'sys.visit.congregation.letter';
+const EMAIL = 'sys.visit.congregation.email';
+await page.waitForFunction(() => CWTemplates.stored);
+await page.evaluate(() => {
+  App.state.app.events.push({ id: 'evt_tpl', name: 'Пример-Север', color: '#1f7a45', visitType: 'congregation', congNumber: '12345' });
+  App.state.app.entries.push({ id: 'en_tpl', eventId: 'evt_tpl', title: 'Пример-Север', start: '2027-01-12', end: '2027-01-17', note: '', flags: {}, source: 'entry' });
+  App.store.save(); App.ui.renderAll();
+  App.ui.openComposer('entry:en_tpl', 'letter');
+});
+const winOpen = () => page.evaluate(() => !!document.querySelector('dialog.ed-window[open]'));
+const shown = (sel) => page.evaluate((s) => !document.querySelector(s).hidden, sel);
+const stored = (id, lang) => page.evaluate(([i, l]) => CWDB.templates.get(i).then((r) => (r && r.translations[l] ? r.translations[l].body : null)), [id, lang]);
+const openWin = async (btn) => { await page.click(btn); await page.waitForSelector('dialog.ed-window[open]'); await settle(200); };
+const closeWin = async () => { await page.click('#edWindowClose'); await page.waitForSelector('dialog.ed-window', { state: 'hidden' }); await settle(150); };
+/* Курсор в начало текста и печать. */
+const typeAtStart = async (text) => {
+  await page.evaluate(() => {
+    const el = document.querySelector('#edRte'); el.focus();
+    const r = document.createRange(); r.selectNodeContents(el.firstElementChild || el); r.collapse(true);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  });
+  await page.keyboard.type(text);
+};
+const save = async () => { await page.click('#edSaveBtn'); await page.waitForFunction(() => /сохранено/.test(document.querySelector('#edSaveStatus').textContent)); };
+
+console.log('\n5. Окно из письма: настоящие данные');
+await openWin('#composerTemplateBtn');
+const lang = await page.evaluate(() => document.querySelector('#edLangMenuCurrent').textContent.toLowerCase());
+ok('переменные — блоки', (await page.locator('.ed-window #edRte .ed-var').count()) >= 2);
+await page.click('.ed-window .ed__tab[data-view=preview]');
+const preview = await page.innerText('#edPreview');
+ok('в предпросмотре — этот визит, скобок нет', /Пример-Север \(12345\)/.test(preview) && /2027/.test(preview) && !/[{}]/.test(preview), preview.slice(0, 200));
+ok('и страницы письма', (await page.locator('#edPreview .ed__page-break').count()) >= 1);
+await page.screenshot({ path: '/tmp/planner-template-window.png' });
+await page.click('.ed-window .ed__tab[data-view=edit]');
+
+console.log('\n6. Escape и «назад»: правка не теряется, окно письма остаётся');
+await typeAtStart('ПРОБА ');
+cw.length = 0; cwAnswer = false;
+await page.keyboard.press('Escape');
+await page.waitForFunction(() => !document.querySelector('dialog.cw-dialog')); await settle(150);
+ok('Escape — вопрос, «Отмена» оставила окно', cw.length === 1 && (await winOpen()), JSON.stringify(cw));
+cw.length = 0;
+await page.evaluate(() => document.querySelector('dialog.ed-window').close());
+await settle(400);
+ok('закрыл сам браузер — окно вернулось с текстом', cw.length === 1 && (await winOpen()) && /ПРОБА/.test(await page.innerText('#edRte')), JSON.stringify(cw));
+ok('окно письма на месте', await shown('#composerModal'));
+
+console.log('\n7. Сохранение — для всех; переменные перетаскиваются внутри окна');
+const from = await page.locator('#edVarsList [data-ed-token*="congregation.name"]').boundingBox();
+const to = await page.evaluate(() => { const r = document.createRange(); const n = document.createTreeWalker(document.querySelector('#edRte'), 4).nextNode(); r.setStart(n, 0); r.setEnd(n, 1); const b = r.getBoundingClientRect(); return { x: b.left + 1, y: b.top + b.height / 2 }; });
+const blocks = await page.locator('#edRte .ed-var').count();
+await page.mouse.move(from.x + 20, from.y + from.height / 2); await page.mouse.down();
+await page.mouse.move(to.x, to.y - 20, { steps: 4 }); await page.mouse.move(to.x, to.y, { steps: 4 }); await page.mouse.up();
+ok('блок встал в текст', (await page.locator('#edRte .ed-var').count()) === blocks + 1);
+await save();
+const body = await stored(LETTER, lang);
+ok('в базе — переменная, а не имя собрания', /ПРОБА/.test(body) && /congregation\.name/.test(body) && !/Пример-Север/.test(body), String(body).slice(0, 120));
+await closeWin();
+ok('письмо обновилось само', /^\s*Пример-Север\s*ПРОБА/.test(await page.innerText('#composerPaper')), (await page.innerText('#composerPaper')).slice(0, 80));
+
+console.log('\n8. «Только это письмо» правка шаблона не трогает');
+await page.click('#composerEditBtn');
+await page.evaluate(() => { document.querySelector('#composerPaper').textContent = 'РАЗОВЫЙ ТЕКСТ'; });
+await page.click('#composerEditBtn');
+await openWin('#composerTemplateBtn');
+ok('в окне — шаблон, а не разовый текст', !/РАЗОВЫЙ/.test(await page.innerText('#edRte')));
+await typeAtStart('ЕЩЁ ');
+await save(); await closeWin();
+ok('разовая правка осталась', (await page.innerText('#composerPaper')).trim() === 'РАЗОВЫЙ ТЕКСТ');
+await page.evaluate(() => App.ui.closeComposer());
+
+await page.evaluate(() => { const i = App.ui.docMenuItems(App.state.app.entries.find((e) => e.id === 'en_tpl'), App.data.getEventById('evt_tpl')).find((m) => m.kind === 'page'); App.ui.openComposer('entry:en_tpl', i.key); });
+await openWin('#composerTemplateBtn');
+ok('у памятки окно сразу на «Страницах»', await shown('#edViewPages'));
+const pages = await page.locator('#edPagesList .ed-page').count();
+await page.locator('#edPagesList [data-remove-page]').first().click();
+await page.click('.ed-window .cw-toast__action', { timeout: 3000 }).catch(() => {});
+ok('«Отменить» нажимается поверх окна', (await page.locator('#edPagesList .ed-page').count()) === pages);
+cwAnswer = true;
+await closeWin();
+await page.evaluate(() => App.ui.closeComposer());
+
+console.log('\n9. Текст e-mail из окна отправки');
+await page.evaluate(() => App.ui.openLetterModal('entry:en_tpl'));
+await openWin('#letterEmailTemplateBtn');
+const mailLang = await page.evaluate(() => document.querySelector('#edLangMenuCurrent').textContent.toLowerCase());
+await typeAtStart('ПОЧТА ');
+await save(); await closeWin();
+ok('шаблон e-mail записан', /ПОЧТА/.test(await stored(EMAIL, mailLang)));
+ok('поле письма обновилось', /^ПОЧТА /.test(await page.inputValue('#letterEmailBodyInput')));
+await page.fill('#letterEmailBodyInput', 'СВОЙ ТЕКСТ');
+await openWin('#letterEmailTemplateBtn');
+await typeAtStart('ВТОРАЯ ');
+await save();
+await page.keyboard.press('Escape');
+await page.waitForSelector('dialog.ed-window', { state: 'hidden' }); await settle(150);
+ok('Escape закрыл только окно шаблона', await shown('#letterModal'));
+ok('свой текст этого письма остался', (await page.inputValue('#letterEmailBodyInput')) === 'СВОЙ ТЕКСТ');
+
+console.log('\n10. Без системных окон');
 ok('системных alert/confirm/prompt не было', native === 0, native);
 ok('ошибок на странице нет', errors.length === 0, errors.join(' | '));
 ok('скриншот диалога 430×900', fs.existsSync('/tmp/planner-dialog.png'));
