@@ -47,9 +47,10 @@ function fill(tpl,data){
      оставляет пустой строки: иначе renderPlain режет шапку на два блока и e-mail
      отрывается от неё. */
   /* По блокам (абзацам): блок, ставший пустым целиком, остаётся пустым блоком —
-     renderPlain по-прежнему отдаёт первую позицию (шапку справа) ему, а не
-     заголовку письма. */
-  let isEmptyPh=line=>/^\s*\{\{[^{}]+\}\}\s*$/.test(line)&&self.CWTemplates.render(line,data).trim()==="";
+     место шапки (вправо) остаётся за ним, а не переходит к заголовку письма. */
+  /* Знаки вокруг не в счёт: выделенная жирным или выровненная пустая переменная —
+     тоже пустая строка. */
+  let isEmptyPh=line=>/^(?:(?:>>|<<|><|<>|[-•]) )?\s*([*_]*)\{\{[^{}]+\}\}\1\s*$/.test(line)&&!self.CWDocFormat.plain(self.CWTemplates.render(line,data),{lists:true,align:true,head:true}).replace(/^•/,"").trim();
   let src=String(tpl==null?"":tpl).replace(/\r\n?/g,"\n").split(/\n\s*\n/).map(block=>block.split("\n").filter(line=>!isEmptyPh(line)).join("\n")).join("\n\n");
   return self.CWTemplates.render(src,data)}
 /**
@@ -65,15 +66,11 @@ export function values(t,congress){
   let c=congress||A(),sd=sender(),p=(t.participants||[])[0]||{};
   return{sender:sd,congress:{name:congressTheme(c),theme:(c&&c.theme)||"",place:c.place||"",date:fmt(c.date),rehearsalDate:fmt(c.rehearsalDate),rehearsalTime:c.rehearsalTime||"",recordingDeadline:fmt(c.recordingDeadline),responseDeadline:fmt(c.responseDeadline)},assignment:{number:t.number,title:t.title,time:dt(t.time),type:t.kind||t.type||"",participant:p.name||"",congregation:p.congregation||"",recordingMedia:t.recordingMedia||"",recordingKind:t.recordingKind||"",notes:t.notes||""}}
 }
-/** Готовый текст письма → абзацы. Знаки (**, *, __) разбирает общий слой —
-    тот же разбор, что в редакторе и его предпросмотре (shared/doc-format.js). */
-export function renderPlain(text){
-  return String(text==null?"":text).replace(/\r\n?/g,"\n").split(/\n\s*\n/g).map((b,i)=>{
-    b=b.trim();
-    if(!b)return"";
-    return`<p${i===0?" class='letter-header'":""}>${self.CWDocFormat.inline(b)}</p>`
-  }).join("")
-}
+const FORMAT=()=>self.CWDocFormat.forModule("congress-project");
+/** Готовый текст письма → абзацы. Знаки разбирает общий слой — тот же разбор,
+    что в редакторе и его предпросмотре (shared/doc-format.js); там же правило
+    «первый абзац стоит вправо сам». */
+export function renderPlain(text){return self.CWDocFormat.html(text,FORMAT())}
 /**
  * Какой текст письма использовать для задания.
  *
@@ -137,9 +134,10 @@ function letterFont(){
   return`font-family:${esc(s.font)};font-size:${(+s.fontSize||17)}px`
 }
 export function letterHTML(t,congress){
-  let tpl=fill(pickTemplate(t),values(t,congress));
-  return`<article class="letter-page" style="${letterFont()}">${renderPlain(tpl)}</article>`
+  return letterPage(letterText(t,congress))
 }
+function letterText(t,congress){return fill(pickTemplate(t),values(t,congress))}
+function letterPage(text){return`<article class="letter-page" style="${letterFont()}">${renderPlain(text)}</article>`}
 /**
  * Цели письма: по одному пункту на каждый конгресс, где это задание есть.
  *
@@ -185,7 +183,7 @@ export function renderComposer(){
       $$("#letterTargets [data-cong]").forEach(b=>b.onclick=()=>selectTarget(b.dataset.cong));
     }
   }
-  setComposerEdit(false);
+  editField=null;editedText="";editButton();
   $("#letterPreview").innerHTML=target?letterHTML(target.task,target.congress):"";
   let flag=$("#composerEditedFlag");if(flag)flag.hidden=!store.previewEdited}
 /** Смена конгресса. Разовая правка при этом теряется — поэтому спрашиваем. */
@@ -199,12 +197,27 @@ export async function selectTarget(congressId){
  * бумагу трогали руками, полезно, даже если текст вернули как был.
  * Общий текст правит соседняя кнопка — editComposerTemplate().
  */
-export function setComposerEdit(on){
-  let box=$("#letterPreview"),btn=$("#composerEditBtn");if(!box)return;
-  box.contentEditable=on?"true":"false";
-  if(btn)btn.textContent=t(on?"cong.docs.edit_done":"cong.docs.edit_once");
-  if(on){store.previewEdited=true;let flag=$("#composerEditedFlag");if(flag)flag.hidden=false;box.focus()}}
-export function toggleComposerEdit(){setComposerEdit($("#letterPreview").contentEditable!=="true")}
+let editField=null,editedText="";   // поле открытой правки и её текст (со знаками)
+function editButton(){
+  let btn=$("#composerEditBtn");if(btn)btn.textContent=t(editField?"cong.docs.edit_done":"cong.docs.edit_once")}
+/** Текст открытого письма, каким его видит человек: с разовой правкой, если она есть. */
+function composerText(target){
+  if(!store.previewEdited)return letterText(target.task,target.congress);
+  return editField?editField.value():editedText}
+/* Поле — общее (CWDocEditor.letterField): те же кнопки, что у шаблона. */
+export function toggleComposerEdit(){
+  let box=$("#letterPreview"),target=currentTarget();if(!box||!target||!self.CWDocEditor)return;
+  let text=composerText(target);
+  if(editField){
+    editedText=text;editField=null;
+    box.innerHTML=letterPage(text)
+  }else{
+    editField=self.CWDocEditor.letterField(box,{module:"congress-project",value:text,label:t("cong.docs.letter_title")});
+    store.previewEdited=true;
+    let flag=$("#composerEditedFlag");if(flag)flag.hidden=false;
+    editField.focus()
+  }
+  editButton()}
 /** Тексты, ещё не перенесённые из настроек в общую базу (adoptTemplates()):
     письмо собрано из них, и окно показало бы не тот текст. */
 function legacyTemplatesLeft(){
@@ -238,7 +251,8 @@ export function editComposerTemplate(){
   })
 }
 export function copyComposerText(){
-  let text=$("#letterPreview").innerText||"";
+  let target=currentTarget();if(!target)return;
+  let text=self.CWDocFormat.plain(composerText(target),FORMAT());
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(()=>flashButton("#composerCopyBtn","cong.docs.copied","cong.docs.copy_text"));
   }
 /** Короткая подтверждающая подпись на самой кнопке: тостов у модуля нет. */
@@ -256,7 +270,7 @@ export function printLetter(){
   let target=currentTarget();if(!target)return;
   /* На бумагу уходит то, что на экране: при разовой правке — правленый текст,
      иначе печаталось бы одно, а в архив ложилось другое. */
-  let html=store.previewEdited?$("#letterPreview").innerHTML:letterHTML(target.task,target.congress);
+  let html=letterPage(composerText(target));
   askOrientation("Печать письма","portrait",html,printFilename(letterFileTitle(target.task)),()=>snapshotLetter(target.task,"print",target.congress))
   }
 export function allLetters(){
@@ -348,7 +362,7 @@ export function snapshotLetter(task,reason,congress){
      конгресса ушло бы в архив как неправленое (поймано живым прогоном). */
   let shown=currentTarget(),
       edited=store.previewEdited&&!!shown&&shown.task===task,
-      body=edited?($("#letterPreview").innerText||"").trim():fill(info.body,values(task,c));
+      body=edited?composerText(shown):fill(info.body,values(task,c));
   return Promise.resolve(self.CWDocs.save({
     templateId:info.id,
     context:info.context,

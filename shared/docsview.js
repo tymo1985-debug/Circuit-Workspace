@@ -71,7 +71,7 @@
   function formatted(doc, how) {
     var features = global.CWDocFormat.forModule(doc.module || (doc.ref && doc.ref.module));
     if (!features) return how === 'html' ? escapeHtml(doc.body || '') : doc.body || '';
-    return global.CWDocFormat[how](doc.body || '', { lists: features.lists, align: features.align, lines: true });
+    return global.CWDocFormat[how](doc.body || '', { lists: features.lists, align: features.align, head: features.head, lines: true });
   }
 
   var CWDocsView = {
@@ -82,9 +82,7 @@
     plainText: function (doc) {
       if (!doc) return '';
       if (doc.format !== 'html') return formatted(doc, 'plain');
-      var box = document.createElement('div');
-      box.innerHTML = doc.body || '';
-      return box.innerText || box.textContent || '';
+      return global.CWDocFormat.htmlToPlain(doc.body || '');
     },
 
     /** Текст для поиска: в письме ищут слова, а не знаки оформления. */

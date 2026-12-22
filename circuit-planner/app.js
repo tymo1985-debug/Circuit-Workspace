@@ -3131,69 +3131,76 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
         sel.addRange(newRange);
         return true;
       },
+      /**
+       * Html письма → абзацы для PDF: [{ runs, align, list, n, tight }].
+       * `list` — 'ul' | 'ol' у пункта списка (`n` — его номер); `tight` — после
+       * абзаца нет отбивки: дальше его же строка (<br>) или следующий пункт.
+       */
       parseRichLetterBlocks(html) {
         const container = document.createElement('div');
         container.innerHTML = html;
-        const walkRuns = (node, inherited) => {
-          const runs = [];
-          (node.childNodes || []).forEach((child) => {
-            if (child.nodeType === 3) {
-              if (child.textContent) runs.push({ text: child.textContent, ...inherited });
-            } else if (child.nodeType === 1) {
-              const style = child.style || {};
-              const tag = (child.tagName || '').toUpperCase();
-              const next = {
-                bold: inherited.bold || style.fontWeight === 'bold' || tag === 'B' || tag === 'STRONG',
-                italic: inherited.italic || style.fontStyle === 'italic' || tag === 'I' || tag === 'EM',
-                underline: inherited.underline || style.textDecoration === 'underline' || tag === 'U',
-                size: (style.fontSize ? parseInt(style.fontSize, 10) : null) || inherited.size,
-              };
-              runs.push(...walkRuns(child, next));
-            }
-          });
-          return runs;
-        };
-        const readBlock = (el) => {
-          const style = el.style || {};
-          const baseline = { bold: style.fontWeight === 'bold', italic: style.fontStyle === 'italic', underline: style.textDecoration === 'underline', size: style.fontSize ? parseInt(style.fontSize, 10) : null };
-          const runs = walkRuns(el, baseline).filter((r) => r.text);
-          return runs.length ? runs : ((el.textContent || '').trim() ? [{ text: el.textContent.trim(), ...baseline }] : []);
-        };
-        const blocks = [];
-        if (!container.childNodes.length) return blocks;
-        // Iterate childNodes (not children): a contenteditable field typically leaves the FIRST
-        // line as a bare text node and only wraps subsequent lines in <div>s. Iterating only
-        // element children silently dropped that first paragraph from the PDF, even though it
-        // displayed correctly in the settings editor.
         const INLINE_TAGS = ['B', 'STRONG', 'I', 'EM', 'U', 'SPAN', 'A', 'FONT', 'SUB', 'SUP', 'SMALL', 'MARK'];
-        let pending = []; // runs of the current line being assembled from bare text + inline tags
-        const flushPending = () => {
-          const kept = pending.filter((r) => r.text);
-          if (kept.length && kept.some((r) => r.text.trim())) blocks.push({ runs: kept });
-          pending = [];
+        const blocks = [];
+        let pending = []; // куски строки, которая сейчас собирается
+        const styleOf = (el, inherited) => {
+          const style = el.style || {};
+          const tag = (el.tagName || '').toUpperCase();
+          return {
+            bold: inherited.bold || style.fontWeight === 'bold' || tag === 'B' || tag === 'STRONG',
+            italic: inherited.italic || style.fontStyle === 'italic' || tag === 'I' || tag === 'EM',
+            underline: inherited.underline || style.textDecoration === 'underline' || tag === 'U',
+            size: (style.fontSize ? parseInt(style.fontSize, 10) : null) || inherited.size,
+          };
         };
-        Array.from(container.childNodes).forEach((node) => {
-          if (node.nodeType === 3) {
-            if (node.textContent) pending.push({ text: node.textContent, bold: false, italic: false, underline: false, size: null });
-            return;
+        /* `blank` — пустой абзац с пробелом (&nbsp;) остаётся: это отступ. */
+        const flush = (ctx, tight, blank) => {
+          const has = blank ? pending.length : pending.some((r) => r.text.trim());
+          if (has) {
+            blocks.push({ runs: pending, align: ctx.align, list: ctx.first ? ctx.list : '', n: ctx.n, inList: !!ctx.list, tight: !!tight });
+            ctx.first = false;
           }
-          if (node.nodeType !== 1) return;
-          const tag = (node.tagName || '').toUpperCase();
-          if (tag === 'BR') { flushPending(); return; }
-          if (INLINE_TAGS.includes(tag)) {
-            // Same visual line — keep accumulating rather than starting a new paragraph.
-            // Wrap it so walkRuns sees the element as a CHILD, otherwise the element's own
-            // tag (e.g. a top-level <b>) would be ignored and its formatting lost.
-            const holder = document.createElement('div');
-            holder.appendChild(node.cloneNode(true));
-            pending.push(...walkRuns(holder, { bold: false, italic: false, underline: false, size: null }).filter((r) => r.text));
-            return;
+          pending = [];
+          return !!has;
+        };
+        /* childNodes, а не children: первая строка contenteditable часто лежит
+           голым текстом, и без неё из PDF молча пропадал первый абзац. */
+        const walk = (parent, style, ctx, inline) => {
+          const before = blocks.length;
+          Array.from(parent.childNodes).forEach((node) => {
+            if (node.nodeType === 3) {
+              if (node.textContent) pending.push({ text: node.textContent, ...style });
+              return;
+            }
+            if (node.nodeType !== 1) return;
+            const tag = (node.tagName || '').toUpperCase();
+            if (tag === 'BR') {
+              /* Перенос внутри абзаца — новая строка без отбивки; второй подряд и
+                 перенос прямо в корне — отбивка. */
+              if (!flush(ctx, ctx.inBlock) && ctx.inBlock && blocks.length > before) blocks[blocks.length - 1].tight = false;
+              return;
+            }
+            if (INLINE_TAGS.includes(tag)) { walk(node, styleOf(node, style), ctx, true); return; }
+            const isList = tag === 'UL' || tag === 'OL';
+            flush(ctx, isList && ctx.list);
+            const next = {
+              align: (node.style && node.style.textAlign) || node.getAttribute('align') || ctx.align,
+              list: ctx.list, n: ctx.n, first: ctx.first, inBlock: true,
+            };
+            if (isList) { next.list = tag.toLowerCase(); next.count = (node.start || 1) - 1; next.first = false; }
+            if (tag === 'LI' && ctx.count !== undefined) { ctx.count += 1; next.n = ctx.count; next.first = true; }
+            walk(node, styleOf(node, style), next, false);
+            if (!isList && tag !== 'LI') ctx.first = next.first;
+            if (tag === 'LI' && blocks.length) blocks[blocks.length - 1].tight = true;
+            /* Последний пункт — конец абзаца, но не у списка внутри пункта. */
+            if (isList && !ctx.list && blocks.length) blocks[blocks.length - 1].tight = false;
+          });
+          if (!inline) {
+            flush(ctx, false, ctx.inBlock && blocks.length === before && !ctx.list);
+            /* <br> в конце абзаца ничего не начинает. */
+            if (ctx.inBlock && !ctx.list && blocks.length > before) blocks[blocks.length - 1].tight = false;
           }
-          flushPending(); // a block-level element ends whatever line was being assembled
-          const runs = readBlock(node);
-          if (runs.length) blocks.push({ runs });
-        });
-        flushPending();
+        };
+        walk(container, { bold: false, italic: false, underline: false, size: null }, { align: '', list: '', n: 0, first: false, inBlock: false }, false);
         return blocks;
       },
       letterTypeSuffix(visitType) {
@@ -3615,7 +3622,8 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
         };
         const addRichParagraph = (y, runs, opts = {}) => {
           const defaultSize = opts.size || 11;
-          const maxWidth = pageW - margin * 2;
+          const indent = opts.inList ? 22 : 0;
+          const maxWidth = pageW - margin * 2 - indent;
           const words = [];
           (runs || []).forEach((run) => {
             const size = run.size || defaultSize;
@@ -3640,14 +3648,25 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
               doc.line(x, underlineY, x + width, underlineY);
             }
           };
-          const flushLine = () => {
+          let mark = opts.list; // точка или номер — у первой строки пункта
+          const flushLine = (wrapped) => {
             if (!line.length) return;
             y = ensureSpace(y, lineHeight);
-            let x = opts.align === 'center' ? (pageW - lineWidth) / 2 : margin;
+            const isSpace = (w) => /^\s+$/.test(w.text);
+            while (line.length > 1 && isSpace(line[line.length - 1])) line.pop();
+            lineWidth = line.reduce((sum, w) => { doc.setFont(FONT, resolveStyle(w.bold, w.italic)); doc.setFontSize(w.size); return sum + doc.getTextWidth(w.text); }, 0);
+            const free = maxWidth - lineWidth;
+            const gaps = line.filter(isSpace).length;
+            /* По ширине — кроме последней строки абзаца. */
+            const extra = opts.align === 'justify' && wrapped && gaps ? free / gaps : 0;
+            let x = margin + indent + (opts.align === 'center' ? free / 2 : opts.align === 'right' ? free : 0);
+            if (mark === 'ul') { doc.setFillColor(30, 34, 44); doc.circle(margin + indent - 11, y - defaultSize * 0.3, 1.6, 'F'); }
+            if (mark === 'ol') { doc.setFont(FONT, 'normal'); doc.setFontSize(defaultSize); doc.text(`${opts.n}.`, margin + indent - 6, y, { align: 'right' }); }
+            mark = '';
             line.forEach((w) => {
               doc.setFont(FONT, resolveStyle(w.bold, w.italic)); doc.setFontSize(w.size);
               drawWord(w, x, y);
-              x += doc.getTextWidth(w.text);
+              x += doc.getTextWidth(w.text) + (isSpace(w) ? extra : 0);
             });
             y += lineHeight;
             line = []; lineWidth = 0;
@@ -3657,12 +3676,14 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
             doc.setFont(FONT, resolveStyle(w.bold, w.italic));
             doc.setFontSize(w.size);
             const wWidth = doc.getTextWidth(w.text);
-            if (lineWidth + wWidth > maxWidth && line.length) flushLine();
+            if (lineWidth + wWidth > maxWidth && line.length) flushLine(true);
+            if (!line.length && /^\s+$/.test(w.text)) return;
             line.push(w); lineWidth += wWidth;
           });
           flushLine();
           return y + (opts.gap ?? 8);
         };
+        const addBlock = (yy, block, opts) => addRichParagraph(yy, block.runs, { ...block, ...opts, ...(block.tight ? { gap: 0 } : {}) });
         const singleRun = (text, opts = {}) => [{ text, bold: !!opts.bold, italic: !!opts.italic, size: opts.size }];
 
         // ---- Page 1 ----
@@ -3682,12 +3703,12 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
           const salutationText = App.ui.substitutePlaceholders(salutationTemplate, entry, event);
           y = addRichParagraph(y, singleRun(salutationText, { bold: true, size: 11.5 }), { size: 11.5, gap: 20 });
           doc.setFont(FONT, 'normal'); doc.setFontSize(11); doc.text(frame.today, pageW - margin, y - 8, { align: 'right' });
-          App.ui.parseRichLetterBlocks(frame.greeting).forEach((block) => { y = addRichParagraph(y, block.runs, { gap: 14 }); });
+          App.ui.parseRichLetterBlocks(frame.greeting).forEach((block) => { y = addBlock(y, block, { gap: 14 }); });
         }
-        App.ui.parseRichLetterBlocks(bodyHtml).forEach((block) => { y = addRichParagraph(y, block.runs, { size: 11, gap: 14 }); });
+        App.ui.parseRichLetterBlocks(bodyHtml).forEach((block) => { y = addBlock(y, block, { size: 11, gap: 14 }); });
         y += 6;
         const closingBlocks = App.ui.parseRichLetterBlocks(frame.closing);
-        closingBlocks.forEach((block, i) => { y = addRichParagraph(y, block.runs, i < closingBlocks.length - 1 ? { gap: 22 } : {}); });
+        closingBlocks.forEach((block, i) => { y = addBlock(y, block, i < closingBlocks.length - 1 ? { gap: 22 } : {}); });
 
         // ---- Additional pages (configurable per visit type: add/remove in settings) ----
         const suffix = App.ui.letterTypeSuffix(event?.visitType);
@@ -3697,7 +3718,7 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
           y = plain ? margin : drawHeader();
           if (page.title && page.title.trim()) y = addRichParagraph(y, singleRun(page.title.trim(), { bold: true, size: 12.5 }), { size: 12.5, align: 'center', gap: 18 });
           const pageHtml = draftOverride ? page.html : App.ui.substitutePlaceholders(page.html || '', entry, event);
-          App.ui.parseRichLetterBlocks(pageHtml).forEach((block) => { y = addRichParagraph(y, block.runs, { size: 10, gap: 10 }); });
+          App.ui.parseRichLetterBlocks(pageHtml).forEach((block) => { y = addBlock(y, block, { size: 10, gap: 10 }); });
         });
 
         const totalPages = doc.internal.getNumberOfPages();
@@ -4181,9 +4202,7 @@ document.querySelectorAll('.sy-day[data-add-date]').forEach((btn) => {
         const doc = this.composerCurrent();
         if (!doc) return '';
         if (doc.bodyHtml === null) return doc.bodyText || '';
-        const box = document.createElement('div');
-        box.innerHTML = doc.bodyHtml + (doc.pages || []).map((page) => '<br>' + (page.html || '')).join('');
-        return box.innerText || box.textContent || '';
+        return self.CWDocFormat.htmlToPlain(doc.bodyHtml + (doc.pages || []).map((page) => '<br>' + (page.html || '')).join(''));
       },
 
       /** Снимок документа из композера. `edited` отличает правленый текст. */

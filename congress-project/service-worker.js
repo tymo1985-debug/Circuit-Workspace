@@ -44,7 +44,7 @@ const ASSETS=['./','./index.html','./styles.css','./manifest.json','./favicon-32
   // Редактор шаблонов в окне: без него офлайн кнопка «Шаблон для всех» молчала бы.
   '../shared/templates/variables.js','../shared/i18n/doceditor.js',
   '../shared/doc-format.js','../shared/doc-surface.js','../shared/doc-editor.js','../shared/doc-editor.css',
-  '../shared/documents.js','../shared/print.js','../shared/pdfstack.js','../shared/vendor/jspdf.umd.min.js','../shared/fonts/noto-sans-pdf-regular.js','../shared/fonts/noto-sans-pdf-bold.js',
+  '../shared/documents.js','../shared/print.js','../shared/pdfstack.js','../shared/vendor/jspdf.umd.min.js','../shared/fonts/noto-sans-pdf-regular.js','../shared/fonts/noto-sans-pdf-bold.js','../shared/fonts/noto-sans-pdf-italic.js','../shared/fonts/noto-sans-pdf-bolditalic.js',
   '../shared/db.js',
   '../shared/archive.js',
   '../shared/serviceyear.js',

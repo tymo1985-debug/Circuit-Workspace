@@ -164,6 +164,32 @@ ok('в базе — переменная, а не имя собрания', /П�
 await closeWin();
 ok('письмо обновилось само', /^\s*Пример-Север\s*ПРОБА/.test(await page.innerText('#composerPaper')), (await page.innerText('#composerPaper')).slice(0, 80));
 
+console.log('\n7а. Списки и выравнивание: поле, письмо, PDF');
+{
+  await openWin('#composerTemplateBtn');
+  const before = await page.innerHTML('#edRte');
+  const pick = (i) => page.evaluate((n) => {
+    const r = document.createRange(); r.selectNodeContents(document.querySelector('#edRte').children[n]);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  }, i);
+  const act = (name) => page.click(`.ed-window [data-ed-act="${name}"]`);
+  await pick(1); await act('ul');
+  ok('список — и снять его без следов', (await page.locator('#edRte ul > li').count()) === 1);
+  await act('ul');
+  ok('«transparent» в тексте не остаётся', !/background-color/.test(await page.innerHTML('#edRte')) && (await page.locator('#edRte li').count()) === 0);
+  await act('ul');
+  await pick(2); await act('right');
+  await save(); await closeWin();
+  const seen = await page.evaluate(() => {
+    const blocks = App.ui.parseRichLetterBlocks(document.querySelector('#composerPaper').innerHTML);
+    return { li: document.querySelectorAll('#composerPaper li').length, list: blocks.filter((b) => b.list === 'ul').length, right: blocks.filter((b) => b.align === 'right').length, text: App.ui.composerPlainText() };
+  });
+  ok('письмо, PDF и копия текста — одинаково', seen.li === 1 && seen.list === 1 && seen.right === 1 && /(^|\n)• /.test(seen.text), JSON.stringify(seen).slice(0, 300));
+  const parsed = await page.evaluate(() => App.ui.parseRichLetterBlocks('<div>a<br>b</div><ol start="3"><li>x</li><li>y</li></ol><p style="text-align:center">c</p>').map((b) => [b.runs.map((r) => r.text).join(''), b.align, b.list, b.n, b.tight].join('|')).join(' '));
+  ok('разбор: перенос, номера, отбивки', parsed === 'a||||true b||||false x||ol|3|true y||ol|4|false c|center|||false'.replace(/\|\|\|\|/g, '|||0|').replace('center|||', 'center||0|'), parsed);
+  ok('сохранено не то, что было', before !== await stored(LETTER, lang));
+}
+
 console.log('\n8. «Только это письмо» правка шаблона не трогает');
 await page.click('#composerEditBtn');
 await page.evaluate(() => { document.querySelector('#composerPaper').textContent = 'РАЗОВЫЙ ТЕКСТ'; });
@@ -189,10 +215,12 @@ await page.evaluate(() => App.ui.closeComposer());
 console.log('\n9. Текст e-mail из окна отправки');
 await page.evaluate(() => App.ui.openLetterModal('entry:en_tpl'));
 await openWin('#letterEmailTemplateBtn');
+ok('у e-mail — списки есть, выравнивания нет: уходит простым текстом', await shown('#edLists') && !(await shown('#edAlign')));
 const mailLang = await page.evaluate(() => document.querySelector('#edLangMenuCurrent').textContent.toLowerCase());
 await typeAtStart('ПОЧТА ');
 await save(); await closeWin();
 ok('шаблон e-mail записан', /ПОЧТА/.test(await stored(EMAIL, mailLang)));
+ok('список в e-mail — со знаками', await page.evaluate(() => App.ui.emailToPlain('<p>a</p><ul><li>x</li><li>y</li></ul><p>b</p>') === 'a\n\n• x\n• y\n\nb'));
 ok('поле письма обновилось', /^ПОЧТА /.test(await page.inputValue('#letterEmailBodyInput')));
 await page.fill('#letterEmailBodyInput', 'СВОЙ ТЕКСТ');
 await openWin('#letterEmailTemplateBtn');

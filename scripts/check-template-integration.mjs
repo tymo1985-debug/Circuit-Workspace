@@ -15,7 +15,7 @@ await import('../shared/escape.js');
 await import('../shared/doc-format.js');
 assert.equal(
   letters.renderPlain('Header\n\n**bold *italic*** and __under__\nnext'),
-  "<p class='letter-header'>Header</p><p><strong>bold <em>italic</em></strong> and <u>under</u><br>next</p>",
+  '<p class="letter-header" style="text-align:right">Header</p><p><strong>bold <em>italic</em></strong> and <u>under</u><br>next</p>',
   'nested Congress text markup must produce balanced HTML',
 );
 

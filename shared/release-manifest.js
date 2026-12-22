@@ -1,11 +1,12 @@
 self.CW_RELEASE = {
-  version: '0.47.69',
+  version: '0.47.70',
   changes: [
-    { module: 'pioneer-school', version: '1.43.0', note: 'Письма: жирный, курсив, подчёркнутый, списки и выравнивание — в шаблоне, в одном письме, в PDF и на печати' },
-    { module: 'journal', version: '0.33.0', note: 'Письмо по проекту: жирный, курсив, подчёркнутый, списки и выравнивание — в шаблоне, в одном письме и на печати' },
-    { module: 'documents', version: '1.19.2', note: 'Шаблоны Школы и Журнала — с оформлением; архив показывает письма так, как они выглядели' },
-    { module: 'congress-project', version: '4.63.2', note: 'Архив писем: жирный и курсив вместо звёздочек' },
-    { module: 'archive', version: '0.5.37', note: 'Письма в архиве — с оформлением' },
-    { module: 'appointments', version: '5.7.37', technical: true },
+    { module: 'congress-project', version: '4.64.0', note: 'Письма: списки и выравнивание, шапку можно поставить влево; «Только это письмо» — с кнопками; курсив и подчёркивание в отдельных PDF' },
+    { module: 'circuit-planner', version: '9.129.0', note: 'Письма: списки и выравнивание — в шаблоне, на печати и в PDF' },
+    { module: 'documents', version: '1.20.0', note: 'Шаблоны Конгрессов и Клиндария — списки и выравнивание' },
+    { module: 'archive', version: '0.5.38', note: 'Копия текста письма — с абзацами и знаками списков' },
+    { module: 'pioneer-school', version: '1.43.1', technical: true },
+    { module: 'journal', version: '0.33.1', technical: true },
+    { module: 'appointments', version: '5.7.38', technical: true },
   ],
 };

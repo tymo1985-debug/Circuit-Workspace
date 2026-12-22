@@ -14,7 +14,7 @@
  * и при подключении через importScripts() в service worker'е — поэтому один
  * и тот же файл можно безопасно подключать в обоих местах.
  */
-self.CW_VERSION = '0.47.69';
+self.CW_VERSION = '0.47.70';
 
 /**
  * Реестр модулей хаба.
@@ -35,15 +35,15 @@ self.CW_VERSION = '0.47.69';
 // module.<id>.title (shared/i18n/common.js) и существует ровно там —
 // в одном месте и для плитки хаба, и для шапки самого модуля.
 self.CW_MODULES = {
-  'congress-project': { title: 'Конгрессы', version: '4.63.2', worker: 'congress-project/service-worker.js' },
-  'circuit-planner':  { title: 'Клиндарий', version: '9.128.1', worker: 'circuit-planner/sw.js' },
-  'pioneer-school':   { title: 'Школа пионеров', version: '1.43.0', worker: 'pioneer-school/sw.js' },
-  'appointments':     { title: 'Назначения', version: '5.7.37', worker: 'appointments/sw.js' },
-  'documents':        { title: 'Документы и данные', version: '1.19.2', worker: 'documents/sw.js' },
+  'congress-project': { title: 'Конгрессы', version: '4.64.0', worker: 'congress-project/service-worker.js' },
+  'circuit-planner':  { title: 'Клиндарий', version: '9.129.0', worker: 'circuit-planner/sw.js' },
+  'pioneer-school':   { title: 'Школа пионеров', version: '1.43.1', worker: 'pioneer-school/sw.js' },
+  'appointments':     { title: 'Назначения', version: '5.7.38', worker: 'appointments/sw.js' },
+  'documents':        { title: 'Документы и данные', version: '1.20.0', worker: 'documents/sw.js' },
   /* Журнал — J1–J9 завершены; J-Final держит security/session-инварианты,
      интеграции и финальную приёмку. Правила — journal/AGENTS.md. */
-  'journal':          { title: 'Журнал', version: '0.33.0', worker: 'journal/sw.js' },
+  'journal':          { title: 'Журнал', version: '0.33.1', worker: 'journal/sw.js' },
   /* Архив — шаг A2 трека «Архив» (05.10.2026): страница просмотра конвертов
      служебных годов и конгрессов. Правила — archive/AGENTS.md. */
-  'archive':          { title: 'Архив', version: '0.5.37', worker: 'archive/sw.js' },
+  'archive':          { title: 'Архив', version: '0.5.38', worker: 'archive/sw.js' },
 };

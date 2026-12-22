@@ -319,7 +319,7 @@ const cText = await page.evaluate(([i, l]) => CW_BUILTIN_TEMPLATES.find((x) => x
 const act = (name) => page.click('[data-ed-act="' + name + '"]');
 const raw = () => bodyOf(page, CONG, CL);
 ok('знаков не видно, жирный виден', !(await page.innerText('#edArea')).includes('**') && (await page.locator('#edArea b').count()) > 3);
-ok('списков и выравнивания пока нет: их не умеет PDF', (await page.isHidden('#edLists')) && (await page.isHidden('#edAlign')));
+ok('списки и выравнивание есть, шапка стоит вправо сама', (await page.isVisible('#edLists')) && (await page.isVisible('#edAlign')) && await page.evaluate(() => getComputedStyle(document.querySelector('#edArea > div')).textAlign === 'right'));
 ok('отменять нечего — кнопки выключены', (await page.isDisabled('[data-ed-act="undo"]')) && (await page.isDisabled('[data-ed-act="redo"]')));
 await save(page);
 ok('«открыл — сохранил»: в базе та же строка', (await raw()) === cText);

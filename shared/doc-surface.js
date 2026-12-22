@@ -16,7 +16,8 @@
  * на экране тоже contenteditable, но в значении только символы и `\n`; `rich` —
  * тот же простой текст в базе, а на экране — оформление (shared/doc-format.js):
  * строка значения = `<div data-ed-line>`, знаков `**` и «- » человек не видит.
- * Нетронутая строка возвращается дословно. `text` ↔ `rich` — setRich().
+ * Нетронутая строка возвращается дословно; что шапка Конгрессов стоит вправо
+ * сама (`head`), знает doc-format.js — здесь только видимое выравнивание. `text` ↔ `rich` — setRich().
  *
  * СВОЯ ИСТОРИЯ (Ctrl+Z). Штатная отмена браузера не знает о блоках, которые
  * поставил скрипт, и портила бы текст, поэтому она заменена снимками значения.
@@ -61,8 +62,8 @@
 
   function create(el, options) {
     var isText = options.format === 'text';
-    var rich = null;                // { lists, align } — поле `rich`
-    var written = new WeakMap();    // строка на экране → { raw, canon }
+    var rich = null;                // { lists, align, head } — поле `rich`
+    var written = new WeakMap();    // строка на экране → { raw, canon, head, blank }
     var raw = '';          // загруженная строка
     var shown = '';        // она же после показа — «не правили» = value() та же
     var last = null;       // последнее место курсора (живой Range)
@@ -171,7 +172,7 @@
       return copy.innerHTML;
     }
 
-    function read() { return rich ? global.CWDocFormat.stringify(model()) : isText ? readText(el) : readHtml(el); }
+    function read() { return rich ? global.CWDocFormat.stringify(model(), rich) : isText ? readText(el) : readHtml(el); }
 
     function value() {
       var now = read();
@@ -203,7 +204,7 @@
       });
       if (!div.childNodes.length) div.appendChild(document.createElement('br'));
       var canon = global.CWDocFormat.write(line);
-      written.set(div, { raw: typeof line.raw === 'string' ? line.raw : canon, canon: canon });
+      written.set(div, { raw: typeof line.raw === 'string' ? line.raw : null, canon: canon, head: line.head, blank: line.blank });
       return div;
     }
 
@@ -259,7 +260,11 @@
           lines.push({ list: list, align: !list && rich.align && owner.getAttribute(ALIGN) || '', n: +owner.getAttribute(NUMBER) || 0, runs: part, raw: null });
         });
         var known = parts.length === 1 && written.get(owner);
-        if (known && known.canon === global.CWDocFormat.write(lines[first])) lines[first].raw = known.raw;
+        if (known && known.canon === global.CWDocFormat.write(lines[first])) {
+          lines[first].raw = known.raw;
+          lines[first].head = known.head;
+          lines[first].blank = known.blank;
+        }
         found.forEach(function (m) {
           if (m.at === undefined || m.line !== undefined) return;
           var k = starts.length - 1;
@@ -403,6 +408,11 @@
     /** Список (`ul`, `ol`) или выравнивание для строк выделения. */
     function block(kind) {
       var isList = kind === 'ul' || kind === 'ol';
+      if (options.format === 'html') {
+        exec(isList ? { ul: 'insertUnorderedList', ol: 'insertOrderedList' }[kind]
+          : { left: 'justifyLeft', center: 'justifyCenter', right: 'justifyRight', justify: 'justifyFull' }[kind]);
+        return;
+      }
       if (!rich || !(isList ? rich.lists : rich.align)) return;
       var s = selected();
       /* Выделение, кончающееся в начале следующей строки, её не касается. */
@@ -425,8 +435,11 @@
     /** Вставить текст со знаками вместо выделения. */
     function insertRich(text) {
       var s = selected();
-      var add = global.CWDocFormat.parse(text, rich);
       var head = s.lines[s.a.line];
+      /* Вставленное в шапку, стоящую вправо, встаёт вправо; в другом месте первый
+         абзац вставки — обычный. */
+      var inHead = rich.head && head.align === 'right' && s.a.line < global.CWDocFormat.headSize(s.lines);
+      var add = global.CWDocFormat.parse(text, { lists: rich.lists, align: rich.align, head: inHead });
       var left = cut(head, 0, s.a.pos);
       var right = cut(s.lines[s.b.line], s.b.pos);
       var tail = add[add.length - 1];
@@ -451,7 +464,7 @@
       var line = lines[point.line];
       line.runs = cut(line, 0, point.pos).concat([{ text: CARET }], cut(line, point.pos));
       line.raw = null;
-      var next = global.CWDocFormat.parse(global.CWDocFormat.stringify(lines), rich);
+      var next = global.CWDocFormat.parse(global.CWDocFormat.stringify(lines, rich), rich);
       var view = function (list) {
         return JSON.stringify(list.map(function (l) {
           return [l.list, l.align, global.CWDocFormat.tidy(l.runs.map(function (run) {
@@ -504,6 +517,17 @@
       probe.selectNodeContents(div);
       probe.setEnd(sel.anchorNode, sel.anchorOffset);
       return !probe.toString() && !probe.cloneContents().querySelector('[' + CHIP + ']') ? div : null;
+    }
+
+    /** Enter в конце шапки: новая строка — уже текст письма, и вправо не стоит. */
+    function leaveHead() {
+      var sel = global.getSelection();
+      if (!rich || !rich.head || !sel || !el.contains(sel.anchorNode)) return;
+      var point = { node: sel.anchorNode, offset: sel.anchorOffset };
+      var lines = model([point]);
+      var div = el.children[point.line];
+      if (point.line !== global.CWDocFormat.headSize(lines) || sizeOf(lines[point.line])) return;
+      if (div && div.getAttribute(ALIGN) === 'right') div.removeAttribute(ALIGN);
     }
 
     function leaveList(div) {
@@ -802,11 +826,16 @@
     function format(flag) {
       if (rich) { formatRich(flag); return; }
       if (isText) { wrap(MARKS[flag]); return; }
+      exec(COMMANDS[flag]);
+    }
+
+    /** Штатная команда браузера в html-поле, даже если фокус был на кнопке. */
+    function exec(command) {
       if (document.activeElement !== el) {
         var place = currentRange();
         setCaret(place.startContainer, place.startOffset, true);
       }
-      document.execCommand(COMMANDS[flag], false, null);
+      document.execCommand(command, false, null);
     }
 
     /** Выделить символы значения (только `text`, сразу после render()). */
@@ -870,11 +899,30 @@
       changed('deleteVariable');
     });
 
+    /** Сняв список, Chromium оборачивает текст в пустые по смыслу
+        `<span style="background-color: transparent">` — в письме им не место. */
+    function dropEmptySpans() {
+      var spans = el.querySelectorAll('span[style="background-color: transparent;"]');
+      if (!spans.length) return;
+      var sel = global.getSelection();
+      var ends = [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset];
+      Array.prototype.forEach.call(spans, function (span) {
+        if (ends[0] === span || ends[2] === span) return;
+        while (span.firstChild) span.parentNode.insertBefore(span.firstChild, span);
+        span.remove();
+      });
+      if (!el.contains(ends[0]) || !el.contains(ends[2])) return;
+      var size = function (node) { return node.nodeType === 3 ? node.data.length : node.childNodes.length; };
+      sel.setBaseAndExtent(ends[0], Math.min(ends[1], size(ends[0])), ends[2], Math.min(ends[3], size(ends[2])));
+    }
+
     el.addEventListener('input', function (e) {
       /* Пока слово составляется (телефон, IME), DOM не трогать. */
       if (e.isComposing) { options.onChange(); return; }
+      if (options.format === 'html') dropEmptySpans();
       chipifyTyped();
       if (rich && (e.inputType === 'insertText' || !e.inputType)) applyTypedMarks();
+      if (e.inputType === 'insertParagraph') leaveHead();
       changed(e.inputType || 'input');
     });
     el.addEventListener('compositionend', function () {
@@ -946,7 +994,7 @@
       redo: function () { travel(1, true); },
       canUndo: function () { return at > 0; },
       canRedo: function () { return at < history.length - 1; },
-      /** Как показывать `text`: `{ lists, align }` — с оформлением, null — знаками.
+      /** Как показывать `text`: `{ lists, align, head }` — с оформлением, null — знаками.
           Вызывать до setValue(). */
       setRich: function (features) {
         rich = features || null;

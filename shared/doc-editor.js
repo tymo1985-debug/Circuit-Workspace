@@ -542,16 +542,23 @@
     /** Показ текстового письма с оформлением: что умеет вывод его модуля. */
     function richOf(tpl) { return isHtml(tpl) ? null : self.CWDocFormat.forModule(tpl.module); }
 
+    /** Списки и выравнивание: у текстовых писем — по их модулю, у html-писем
+        Клиндария — всегда, кроме e-mail: он уходит простым текстом. */
+    function toolsOf(tpl) {
+      if (isHtml(tpl)) return { lists: true, align: !RTE_MIGRATION_IDS[tpl.id] };
+      return richOf(tpl) || {};
+    }
+
     /** Строка кнопок: какие группы есть у этого письма и доступна ли отмена. */
     function renderTools() {
       var tpl = currentTpl();
       if (!tpl) return;
       var editable = state.view !== 'preview';
-      var rich = richOf(tpl) || {};
+      var tools = toolsOf(tpl);
       $('#edHistory').hidden = !editable;
       $('#edFormat').hidden = !editable;
-      $('#edLists').hidden = !editable || !rich.lists;
-      $('#edAlign').hidden = !editable || !rich.align;
+      $('#edLists').hidden = !editable || !tools.lists;
+      $('#edAlign').hidden = !editable || !tools.align;
       var target = targetSurface();
       $('[data-ed-act="undo"]').disabled = !target || !target.canUndo();
       $('[data-ed-act="redo"]').disabled = !target || !target.canRedo();

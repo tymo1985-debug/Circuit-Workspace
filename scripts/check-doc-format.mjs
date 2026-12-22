@@ -59,6 +59,20 @@ is('не включены — остаются текстом', F.html('- a\n>> 
 is('строка в строку: пустые не теряются', F.html('a\n\n\n>< b\n- c', { ...ALL, lines: true }),
   '<div>a</div><div><br></div><div><br></div><div style="text-align:center">b</div><ul style="margin:0;padding-left:2em;list-style:disc"><li>c</li></ul>');
 
+console.log('\n3б. Шапка письма Конгрессов: первый абзац — вправо сам');
+const HEAD = { ...ALL, head: true };
+const side = (text) => F.parse(text, HEAD).map((l) => l.align || 'left').join();
+is('до пустой строки', side('Имя\nАдрес\n\nТекст'), 'right,right,right,left');
+is('пустой первый абзац — шапки нет', side('\n\nТекст'), 'right,right,left');
+is('влево, по центру, список', side('<< a\n>< b\n- c\nd'), 'left,center,left,right');
+is('без шапки «<<» — символы', F.html('<< a', ALL), '<p>&lt;&lt; a</p>');
+is('на листе', F.html('<< a\nb\n\nc', HEAD),
+  '<p class="letter-header" style="text-align:left;margin-bottom:0">a</p><p class="letter-header" style="text-align:right">b</p><p>c</p>');
+const moved = F.parse('Имя\n\nТекст', HEAD);
+is('слились с шапкой — вид прежний', F.stringify([moved[0], moved[2]], HEAD), 'Имя\n<< Текст');
+is('отделились от шапки — вид прежний', F.stringify([moved[2], moved[1], moved[0]], HEAD), '<< Текст\n\n>> Имя');
+is('чистый текст', F.plain('<< a\nb', HEAD), 'a\nb');
+
 console.log('\n3а. Без разметки: e-mail и WhatsApp');
 const SRC = '>> **Дата**\n\n- *раз* и __два__\n1. **три *четыре***\n5 * 3';
 is('чистый текст', F.plain(SRC, ALL), 'Дата\n\n• раз и два\n1. три четыре\n5 * 3');
@@ -66,7 +80,7 @@ is('WhatsApp', F.whatsapp(SRC, ALL), '*Дата*\n\n- _раз_ и два\n1. *т
 is('WhatsApp: выделение через строки — в каждой', F.whatsapp('**a\nb**', ALL), '*a*\n*b*');
 is('WhatsApp: часть слова — без знаков', F.whatsapp('**сл**ово, **да**!', ALL), 'слово, *да*!');
 is('WhatsApp: курсив переходит границу жирного', F.whatsapp('*a **b*** c', ALL), '_a_ *_b_* c');
-is('модули', [F.forModule('pioneer-school').align, F.forModule('journal').lists, F.forModule('circuit-planner')].join(), 'true,true,');
+is('модули', [F.forModule('pioneer-school').align, F.forModule('journal').lists, F.forModule('congress-project').head, F.forModule('circuit-planner')].join(), 'true,true,true,');
 
 console.log('\n4. Записал — прочитал: случайные строки');
 let seed = 20261222;
@@ -83,8 +97,10 @@ for (let k = 0; k < 40000 && !bad; k++) {
       runs: Array.from({ length: rnd(5) }, () => ({ text: WORDS[rnd(WORDS.length)], b: !rnd(3), i: !rnd(3), u: !rnd(3) })),
     };
   });
-  const text = F.stringify(lines);
-  if (view(F.parse(text, ALL)) !== view(lines) || F.stringify(F.parse(text, ALL)) !== text) bad = JSON.stringify(text);
+  [ALL, HEAD].forEach((o) => {
+    const text = F.stringify(lines, o);
+    if (view(F.parse(text, o)) !== view(lines) || F.stringify(F.parse(text, o), o) !== text) bad = JSON.stringify(text);
+  });
 }
 ok('40 000 писем', !bad, bad);
 

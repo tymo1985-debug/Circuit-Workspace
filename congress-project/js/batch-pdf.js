@@ -7,9 +7,9 @@ import { t } from "./i18n.js";
 /* PDF собирается ТЕКСТОМ (решение Алекса 21.10.2026, п.26 аудита): раньше лист
    растрировался через html2canvas — текст не выделялся, файлы были тяжёлыми, а
    граница страницы могла разрезать строку пополам. Шрифт — общий шрифт PDF
-   Noto Sans, обычный и настоящий жирный (Ф6 визуального аудита 24.10.2026;
+   Noto Sans, настоящими начертаниями (Ф6 визуального аудита 24.10.2026;
    прежде — DejaVu одним начертанием, жирный рисовался обводкой контура). */
-const STACK={tag:"Конгрессы",FONTS:[],SETS: {batch:['../shared/vendor/jspdf.umd.min.js','../shared/fonts/noto-sans-pdf-regular.js','../shared/fonts/noto-sans-pdf-bold.js']},onError(){
+const STACK={tag:"Конгрессы",FONTS:[],SETS: {batch:['../shared/vendor/jspdf.umd.min.js','../shared/fonts/noto-sans-pdf-regular.js','../shared/fonts/noto-sans-pdf-bold.js','../shared/fonts/noto-sans-pdf-italic.js','../shared/fonts/noto-sans-pdf-bolditalic.js']},onError(){
   dialog.alert(t("cong.batch.pdf_failed"))
 }
 };
@@ -51,76 +51,105 @@ export function installBatchPdfActions(){
   add("lettersPrintAllBtn","lettersExportSeparateBtn","cong.btn.separate_pdfs","cong.title.separate_pdfs");
 }
 
-/** Абзацы письма → строки слов с признаком жирного. <br> — принудительный перенос. */
-function letterRuns(article){
-  let paras=[];
-  article.querySelectorAll("p").forEach(p=>{
+/* Начертания: в файл попадает только то, что понадобилось письму. */
+const FACES={
+  normal:["NotoSans.ttf","PDF_FONT_NOTO_SANS"],
+  bold:["NotoSans-Bold.ttf","PDF_FONT_NOTO_SANS_BOLD"],
+  italic:["NotoSans-Italic.ttf","PDF_FONT_NOTO_SANS_ITALIC"],
+  bolditalic:["NotoSans-BoldItalic.ttf","PDF_FONT_NOTO_SANS_BOLDITALIC"]
+};
+const LIST_INDENT=24;
+
+/** Письмо → абзацы и пункты списков: куски текста с начертанием, выравнивание,
+    отбивка снизу. <br> — принудительный перенос. */
+function letterBlocks(article){
+  let blocks=[];
+  let read=(el,more)=>{
     let runs=[];
-    let walk=(node,bold)=>{
+    let walk=(node,on)=>{
       node.childNodes.forEach(ch=>{
-        if(ch.nodeType===3)runs.push({text:ch.nodeValue,bold});
+        if(ch.nodeType===3)runs.push({text:ch.nodeValue,...on});
         else if(ch.nodeType===1){
           let tag=ch.tagName;
           if(tag==="BR")runs.push({br:true});
-          else walk(ch,bold||tag==="STRONG"||tag==="B");
+          else walk(ch,{b:on.b||tag==="STRONG"||tag==="B",i:on.i||tag==="EM"||tag==="I",u:on.u||tag==="U"});
         }
       });
     };
-    walk(p,false);
-    paras.push({runs,header:p.classList.contains("letter-header")});
+    walk(el,{b:false,i:false,u:false});
+    blocks.push({runs,align:el.style.textAlign,...more});
+  };
+  [...article.children].forEach(el=>{
+    let gap=el.style.marginBottom==="0px"?0:el.classList.contains("letter-header")?8*PT:14*PT;
+    if(el.tagName!=="UL"&&el.tagName!=="OL"){read(el,{gap,indent:0});return}
+    let items=[...el.children],n=el.start||1;
+    items.forEach((li,i)=>read(li,{gap:i<items.length-1?0:gap,indent:LIST_INDENT,mark:el.tagName==="UL"?"•":(n+i)+"."}));
   });
-  return paras;
+  return blocks;
 }
 
 async function renderLetterPdf(html){
-  if(!self.CWPdfStack||!await self.CWPdfStack.ensure(STACK,"batch")||!self.jspdf||!self.PDF_FONT_NOTO_SANS||!self.PDF_FONT_NOTO_SANS_BOLD)throw new Error("PDF stack unavailable");
+  if(!self.CWPdfStack||!await self.CWPdfStack.ensure(STACK,"batch")||!self.jspdf||Object.values(FACES).some(f=>!self[f[1]]))throw new Error("PDF stack unavailable");
   let host=document.createElement("div");
   host.style.cssText="position:fixed;left:-10000px;top:0;width:794px;pointer-events:none";
   host.innerHTML=html;document.body.appendChild(host);
   try{
     let article=host.querySelector(".letter-page");
     if(!article)throw new Error("Letter HTML unavailable");
-    let px=parseFloat(article.style.fontSize)||17,size=px*PT,lineH=size*1.32,paraGap=14*PT,headerGap=8*PT;
-    let doc=new self.jspdf.jsPDF({unit:"pt",format:"a4",orientation:"portrait"});
-    doc.addFileToVFS("NotoSans.ttf",self.PDF_FONT_NOTO_SANS);
-    doc.addFont("NotoSans.ttf","NotoSans","normal");
-    doc.addFileToVFS("NotoSans-Bold.ttf",self.PDF_FONT_NOTO_SANS_BOLD);
-    doc.addFont("NotoSans-Bold.ttf","NotoSans","bold");
-    doc.setFont("NotoSans","normal");doc.setFontSize(size);doc.setTextColor(0);doc.setDrawColor(0);doc.setLineWidth(size*0.035);
-    let left=PAD.side,right=PAGE.width-PAD.side,width=right-left,bottom=PAGE.height-PAD.bottom,y=PAD.top;
+    let px=parseFloat(article.style.fontSize)||17,size=px*PT,lineH=size*1.32;
+    let doc=new self.jspdf.jsPDF({unit:"pt",format:"a4",orientation:"portrait"}),added={};
+    let face=run=>{
+      let style=(run.b?"bold":"")+(run.i?"italic":"")||"normal";
+      if(!added[style]){
+        let[file,name]=FACES[style];
+        doc.addFileToVFS(file,self[name]);doc.addFont(file,"NotoSans",style);added[style]=true;
+      }
+      doc.setFont("NotoSans",style);
+    };
+    face({});doc.setFontSize(size);doc.setTextColor(0);doc.setDrawColor(0);doc.setFillColor(0);doc.setLineWidth(size*0.05);
+    let bottom=PAGE.height-PAD.bottom,y=PAD.top;
     /* Ширина — тем начертанием, которым токен будет нарисован. */
-    let w=tok=>{doc.setFont("NotoSans",tok.bold?"bold":"normal");return doc.getTextWidth(tok.text)};
-    letterRuns(article).forEach(para=>{
-      /* Слова с признаком жирного; пробелы остаются отдельными токенами, чтобы
+    let w=tok=>{face(tok);return doc.getTextWidth(tok.text)};
+    let isSpace=tok=>/^\s+$/.test(tok.text);
+    letterBlocks(article).forEach(block=>{
+      let left=PAD.side+block.indent,width=PAGE.width-PAD.side-left;
+      /* Слова с начертанием; пробелы остаются отдельными токенами, чтобы
          ширина строки совпадала с тем, что рисуется. */
-      let lines=[[]],lineW=0;
+      let lines=[[]],lineW=0,wrapped=new Set();
       let push=(tok)=>{
         let tw=w(tok);
-        if(/^\s+$/.test(tok.text)){if(!lines[lines.length-1].length)return;lines[lines.length-1].push(tok);lineW+=tw;return}
+        if(isSpace(tok)){if(!lines[lines.length-1].length)return;lines[lines.length-1].push(tok);lineW+=tw;return}
         if(lineW+tw>width&&lines[lines.length-1].length){
-          let cur=lines[lines.length-1];while(cur.length&&/^\s+$/.test(cur[cur.length-1].text))cur.pop();
-          lines.push([]);lineW=0;
+          wrapped.add(lines.length-1);lines.push([]);lineW=0;
         }
         lines[lines.length-1].push(tok);lineW+=tw;
       };
-      para.runs.forEach(run=>{
+      block.runs.forEach(run=>{
         if(run.br){lines.push([]);lineW=0;return}
         String(run.text||"").replace(/\s+/g," ").replace(FONT_SAFE,"-").split(/( )/).forEach(part=>{
-          if(part)push({text:part,bold:run.bold})
+          if(part)push({text:part,b:run.b,i:run.i,u:run.u})
         });
       });
-      lines.forEach(line=>{
-        while(line.length&&/^\s+$/.test(line[line.length-1].text))line.pop();
+      lines.forEach((line,at)=>{
+        while(line.length&&isSpace(line[line.length-1]))line.pop();
         if(y+lineH>bottom){doc.addPage("a4","portrait");y=PAD.top}
-        let total=line.reduce((n,tok)=>n+w(tok),0),x=para.header?right-total:left;
+        if(block.mark&&!at){
+          if(block.mark==="•")doc.circle(left-12,y+size*0.62,size*0.13,"F");
+          else{face({});doc.text(block.mark,left-6,y,{baseline:"top",align:"right"})}
+        }
+        let free=width-line.reduce((n,tok)=>n+w(tok),0),gaps=line.filter(isSpace).length;
+        /* По ширине — кроме последней строки абзаца. */
+        let extra=block.align==="justify"&&gaps&&wrapped.has(at)?free/gaps:0;
+        let x=left+(block.align==="right"?free:block.align==="center"?free/2:0);
         line.forEach(tok=>{
-          let tw=w(tok);
-          if(!/^\s+$/.test(tok.text))doc.text(tok.text,x,y,{baseline:"top"});
+          let tw=w(tok)+(isSpace(tok)?extra:0);
+          if(!isSpace(tok))doc.text(tok.text,x,y,{baseline:"top"});
+          if(tok.u)doc.line(x,y+size*1.02,x+tw,y+size*1.02);
           x+=tw;
         });
         y+=lineH;
       });
-      y+=para.header?headerGap:paraGap;
+      y+=block.gap;
     });
     return new Uint8Array(doc.output("arraybuffer"));
   }finally{host.remove()}
