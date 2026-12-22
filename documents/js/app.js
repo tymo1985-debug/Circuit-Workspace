@@ -205,7 +205,7 @@
     var q = archive.search.toLowerCase();
     return String(doc.entityTitle || '').toLowerCase().indexOf(q) >= 0
       || String(doc.subject || '').toLowerCase().indexOf(q) >= 0
-      || String(doc.body || '').toLowerCase().indexOf(q) >= 0;
+      || self.CWDocsView.searchText(doc).toLowerCase().indexOf(q) >= 0;
   }
 
   /* Вид документа, подпись причины, текст для копирования и сама карточка

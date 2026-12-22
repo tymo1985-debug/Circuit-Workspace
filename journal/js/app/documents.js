@@ -90,13 +90,13 @@
     if (!composer || !composer.doc) return null;
     var d = Object.assign({}, composer.doc);
     d.subject = $('#letterSubject').value;
-    d.body = $('#letterBody').value;
+    d.body = composer.field.value();
     d.title = t('j.pdoc.doc_title');
     return d;
   }
   function isEdited() {
     var d = composer && composer.doc;
-    return !!d && ($('#letterSubject').value !== d.subject || $('#letterBody').value !== d.body);
+    return !!d && ($('#letterSubject').value !== d.subject || composer.field.value() !== d.body);
   }
   function syncButtons() {
     var ready = !!(composer && composer.doc) && !composer.busy;
@@ -115,7 +115,7 @@
     }
     var d = composer.doc;
     $('#letterSubject').value = d ? d.subject : '';
-    $('#letterBody').value = d ? d.body : '';
+    composer.field.setValue(d ? d.body : '');
     var info = $('#letterInfo');
     var infoText = d && d.pending ? t('j.pdoc.pending').replace('%s', String(d.lang).toUpperCase()) : '';
     info.textContent = infoText;
@@ -126,13 +126,16 @@
   async function openLetterComposer(projectId) {
     var dlg = $('#letterDialog');
     if (dlg.open) return;
-    composer = { projectId: projectId, doc: null, busy: false };
+    if (!self.CWDocEditor) return;
+    composer = {
+      projectId: projectId, doc: null, busy: false,
+      field: self.CWDocEditor.letterField($('#letterBody'), { module: 'journal', label: t('j.pdoc.body') }),
+    };
     var sel = $('#letterLang');
     var langs = self.CWDocLang && self.CWDocLang.LANGS().length ? self.CWDocLang.LANGS() : DOC_LANGS;
     sel.innerHTML = langs.map(function (l) { return '<option value="' + esc(l) + '">' + esc(l.toUpperCase()) + '</option>'; }).join('');
     sel.value = self.CWDocLang ? self.CWDocLang.get() : langs[0];
     $('#letterSubject').value = '';
-    $('#letterBody').value = '';
     syncButtons();
     dlg.showModal();
     await templatesFresh();
@@ -166,10 +169,12 @@
     }
   }
 
+  function features() { return self.CWDocFormat.forModule('journal'); }
+
   /** Лист письма — один для печати и для предпросмотра в окне шаблона. */
   function sheetHtml(subject, body) {
     return (subject ? '<h1 style="font-size:16pt;margin:0 0 12pt">' + esc(subject) + '</h1>' : '')
-      + '<div style="white-space:pre-wrap;font-size:12pt;line-height:1.5">' + esc(body) + '</div>';
+      + '<div style="white-space:pre-wrap;font-size:12pt;line-height:1.5">' + self.CWDocFormat.html(body, features()) + '</div>';
   }
 
   /** «Шаблон для всех»: та колонка языка, из которой письмо собрано на деле. */
@@ -230,7 +235,7 @@
       loadLetter(next);
     });
     $('#letterCopySubject').addEventListener('click', function () { copyText($('#letterSubject').value, 'j.pdoc.copied'); });
-    $('#letterCopyBody').addEventListener('click', function () { copyText($('#letterBody').value, 'j.pdoc.copied'); });
+    $('#letterCopyBody').addEventListener('click', function () { if (composer) copyText(self.CWDocFormat.plain(composer.field.value(), features()), 'j.pdoc.copied'); });
     $('#letterTemplateBtn').addEventListener('click', editTemplate);
     $('#letterPrint').addEventListener('click', printLetter);
     $('#letterSave').addEventListener('click', function () { runSave('manual'); });
@@ -238,7 +243,7 @@
     $('#letterDialog').addEventListener('close', function () {
       composer = null;
       $('#letterSubject').value = '';
-      $('#letterBody').value = '';
+      $('#letterBody').replaceChildren();
       var st = parseHash();
       if (st.projectId) refreshCurrentView();
     });

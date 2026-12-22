@@ -631,10 +631,8 @@
             <input type="text" id="letterSubject" placeholder=" " autocomplete="off">
             <label for="letterSubject" data-i18n="j.pdoc.subject">Тема</label>
           </div>
-          <div class="md-field">
-            <textarea id="letterBody" rows="10" placeholder=" " autocomplete="off"></textarea>
-            <label for="letterBody" data-i18n="j.pdoc.body">Текст</label>
-          </div>
+          <p class="j-letter__label" data-i18n="j.pdoc.body">Текст</p>
+          <div class="j-letter__body" id="letterBody"></div>
           <p class="j-note" data-i18n="j.pdoc.oneoff_hint">Правка здесь — только для этого письма. Общий текст меняет «Шаблон для всех».</p>
           <p class="j-dialog-error" id="letterError" role="alert" hidden></p>
           <p class="j-letter__status" id="letterStatus" role="status"></p>

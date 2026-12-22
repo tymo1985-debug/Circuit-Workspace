@@ -198,6 +198,8 @@
 }
 /* `pre-wrap`: в текстовом формате переносы и пробелы — часть значения. */
 .ed__area { font: 400 14px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Одно готовое письмо в окне модуля (letterField) — лист, как в предпросмотре. */
+.ed__area.ed__area--letter { min-height: 240px; background: var(--cw-paper-bg); color: var(--cw-paper-ink); }
 /* Письмо с оформлением (`rich`): строка — свой <div>, знаков не видно. */
 .ed__area[data-ed-surface="rich"] { font: var(--cw-paper-font); line-height: 1.7; }
 [data-ed-surface="rich"] > [data-ed-align="right"] { text-align: right; }

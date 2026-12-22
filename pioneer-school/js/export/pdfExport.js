@@ -509,15 +509,97 @@ const PdfExport = {
   },
 
   // ---------- Письмо учащемуся (фаза 6, 14.08.2026) ----------
-  // Своя вёрстка, а не buildDocument(): у письма заголовок по центру и
-  // абзацы из шаблона.
-  //
-  // ЖИРНОГО НАЧЕРТАНИЯ НЕТ. В набор Школы грузится только normal
-  // (scripts/build-pdf-font-subset.mjs), второе начертание удвоило бы вес
-  // набора. Поэтому `**` из текста вычищаются: показать звёздочки в готовом
-  // письме хуже, чем потерять выделение (решение Алекса 14.08.2026).
-  _stripBold(str) {
-    return String(str ?? '').replace(/\*\*/g, '');
+  // Своя вёрстка, а не buildDocument(): у письма заголовок и абзацы из шаблона,
+  // оформление — знаками, которые разбирает общий CWDocFormat (22.12.2026).
+  // Начертания лежат в наборе `letter` (js/pdfstack.js).
+  LETTER_FONTS: {
+    normal: ['NotoSans.ttf', 'PDF_FONT_NOTO_SANS'],
+    bold: ['NotoSans-Bold.ttf', 'PDF_FONT_NOTO_SANS_BOLD'],
+    italic: ['NotoSans-Italic.ttf', 'PDF_FONT_NOTO_SANS_ITALIC'],
+    bolditalic: ['NotoSans-BoldItalic.ttf', 'PDF_FONT_NOTO_SANS_BOLDITALIC']
+  },
+
+  /** Включить начертание куска. Шрифт добавляется в документ, только когда он
+      понадобился: письмо без выделений весит как раньше. */
+  _letterStyle(doc, run, size) {
+    const style = (run.b ? 'bold' : '') + (run.i ? 'italic' : '') || 'normal';
+    const has = (doc.getFontList().NotoSans || []).includes(style);
+    if (!has) {
+      const [file, name] = this.LETTER_FONTS[style];
+      if (!window[name]) throw new Error('Шрифт для письма не загрузился: ' + name);
+      doc.addFileToVFS(file, window[name]);
+      doc.addFont(file, 'NotoSans', style);
+    }
+    doc.setFont('NotoSans', style);
+    doc.setFontSize(size);
+  },
+
+  /** Куски строки → строки бумаги по ширине: [[{ text, run, w, space }]]. */
+  _wrapRuns(doc, runs, width, size) {
+    const lines = [[]];
+    let used = 0;
+    let word = [];   // слово может состоять из кусков разного начертания
+    let wordW = 0;
+    const put = (piece) => { lines[lines.length - 1].push(piece); used += piece.w; };
+    const next = () => {
+      const line = lines[lines.length - 1];
+      while (line.length && line[line.length - 1].space) line.pop();
+      lines.push([]);
+      used = 0;
+    };
+    const flush = () => {
+      if (used && used + wordW > width) next();
+      word.forEach((piece) => {
+        if (used + piece.w <= width) return void put(piece);
+        // Длиннее строки (ссылка) — режется по буквам.
+        this._letterStyle(doc, piece.run, size);
+        let part = '';
+        for (const ch of piece.text) {
+          if (part && used + doc.getTextWidth(part + ch) > width) {
+            put({ text: part, run: piece.run, w: doc.getTextWidth(part) });
+            next();
+            part = '';
+          }
+          part += ch;
+        }
+        if (part) put({ text: part, run: piece.run, w: doc.getTextWidth(part) });
+      });
+      word = [];
+      wordW = 0;
+    };
+    runs.forEach((run) => {
+      this._sanitizeForFont(run.text.replace(/\t/g, ' ')).split(/( +)/).forEach((text) => {
+        if (!text) return;
+        this._letterStyle(doc, run, size);
+        const piece = { text, run, w: doc.getTextWidth(text), space: text[0] === ' ' };
+        if (piece.space) { flush(); put(piece); } else { word.push(piece); wordW += piece.w; }
+      });
+    });
+    flush();
+    const last = lines[lines.length - 1];
+    while (last.length && last[last.length - 1].space) last.pop();
+    return lines;
+  },
+
+  /** Одна строка бумаги. `extra` — добавка к каждому пробелу (по ширине). */
+  _drawPieces(doc, pieces, x, y, size, extra) {
+    // Соседи одного начертания — одним вызовом: текст в PDF ищется целиком.
+    const parts = [];
+    pieces.forEach((piece) => {
+      const last = parts[parts.length - 1];
+      if (last && last.run === piece.run && !extra) { last.text += piece.text; last.w += piece.w; }
+      else parts.push({ text: piece.text, run: piece.run, w: piece.w + (piece.space ? extra : 0) });
+    });
+    parts.forEach((part) => {
+      this._letterStyle(doc, part.run, size);
+      doc.text(part.text, x, y);
+      if (part.run.u) {
+        doc.setDrawColor(20);
+        doc.setLineWidth(size * 0.05);
+        doc.line(x, y + size * 0.14, x + part.w, y + size * 0.14);
+      }
+      x += part.w;
+    });
   },
 
   /**
@@ -530,6 +612,7 @@ const PdfExport = {
     const jsPDF = this._requireJsPdf();
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
     this._ensureCyrillicFont(doc);
+    doc.setTextColor(20);
 
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
@@ -537,36 +620,45 @@ const PdfExport = {
     const marginTop = 64;
     const marginBottom = 56;
     const maxWidth = pageWidth - marginX * 2;
+    const SIZE = 11.5;
     const LINE = 16;
+    const LIST_INDENT = 22;
     let y = marginTop;
 
-    // Шрифт и кегль переустанавливаются после КАЖДОГО addPage(): jsPDF не
-    // переносит их на новую страницу сам, и второй лист письма печатался бы
-    // встроенным шрифтом — то есть без кириллицы.
-    const setBody = () => { doc.setFont('NotoSans'); doc.setFontSize(11.5); doc.setTextColor(20); };
-
     if (title) {
-      doc.setFont('NotoSans');
+      doc.setFont('NotoSans', 'normal');
       doc.setFontSize(14);
-      doc.setTextColor(20);
-      doc.splitTextToSize(this._sanitizeForFont(this._stripBold(title)), maxWidth).forEach((line) => {
+      doc.splitTextToSize(this._sanitizeForFont(title), maxWidth).forEach((line) => {
         doc.text(line, marginX, y);
         y += 19;
       });
       y += 10;
     }
 
-    setBody();
-    // Перевод строки в шаблоне — это перевод строки в письме: текст пришёл из
-    // поля `format: 'text'`, где перенос набран человеком осмысленно. Пустая
-    // строка даёт отбивку абзаца, а не полную пустую строку: иначе письмо
+    // Строка шаблона — строка письма: перенос набран человеком осмысленно.
+    // Пустая даёт отбивку абзаца, а не полную строку: иначе письмо
     // растягивается на лишний лист.
-    String(body ?? '').split(/\r?\n/).forEach((paragraph) => {
-      const safe = this._sanitizeForFont(this._stripBold(paragraph));
-      if (!safe.trim()) { y += LINE * 0.6; return; }
-      doc.splitTextToSize(safe, maxWidth).forEach((line) => {
-        if (y > pageHeight - marginBottom) { doc.addPage(); setBody(); y = marginTop; }
-        doc.text(line, marginX, y);
+    CWDocFormat.parse(body ?? '', CWDocFormat.forModule('pioneer-school')).forEach((item) => {
+      const blank = !item.runs.some((run) => run.text.trim());
+      if (blank && !item.list) { y += LINE * 0.6; return; }
+      const indent = item.list ? LIST_INDENT : 0;
+      const width = maxWidth - indent;
+      this._wrapRuns(doc, item.runs, width, SIZE).forEach((pieces, i, all) => {
+        if (y > pageHeight - marginBottom) { doc.addPage(); doc.setTextColor(20); y = marginTop; }
+        if (item.list && i === 0) {
+          if (item.list === 'ul') {
+            doc.setFillColor(20);
+            doc.circle(marginX + indent - 11, y - SIZE * 0.3, 1.6, 'F');
+          } else {
+            this._letterStyle(doc, {}, SIZE);
+            doc.text(`${item.n}.`, marginX + indent - 6, y, { align: 'right' });
+          }
+        }
+        const free = width - pieces.reduce((sum, piece) => sum + piece.w, 0);
+        const gaps = pieces.filter((piece) => piece.space).length;
+        const wide = item.align === 'justify' && gaps && i < all.length - 1;
+        const shift = item.align === 'right' ? free : item.align === 'center' ? free / 2 : 0;
+        this._drawPieces(doc, pieces, marginX + indent + shift, y, SIZE, wide ? free / gaps : 0);
         y += LINE;
       });
     });

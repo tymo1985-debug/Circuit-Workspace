@@ -67,6 +67,13 @@
     return list.map(function (r) { return t(map[r] || 'doc.reason_manual'); }).join(' · ');
   }
 
+  /** Текстовое письмо: как показать (`html`) или прочитать (`plain`) его знаки. */
+  function formatted(doc, how) {
+    var features = global.CWDocFormat.forModule(doc.module || (doc.ref && doc.ref.module));
+    if (!features) return how === 'html' ? escapeHtml(doc.body || '') : doc.body || '';
+    return global.CWDocFormat[how](doc.body || '', { lists: features.lists, align: features.align, lines: true });
+  }
+
   var CWDocsView = {
     kindLabel: kindLabel,
     reasonLabel: reasonLabel,
@@ -74,10 +81,15 @@
     /** Текст снимка для копирования: html разворачиваем в обычный текст. */
     plainText: function (doc) {
       if (!doc) return '';
-      if (doc.format !== 'html') return doc.body || '';
+      if (doc.format !== 'html') return formatted(doc, 'plain');
       var box = document.createElement('div');
       box.innerHTML = doc.body || '';
       return box.innerText || box.textContent || '';
+    },
+
+    /** Текст для поиска: в письме ищут слова, а не знаки оформления. */
+    searchText: function (doc) {
+      return doc.format === 'html' ? doc.body || '' : formatted(doc, 'plain');
     },
 
     /**
@@ -113,7 +125,7 @@
          переносов, иначе письмо схлопывается в один абзац. */
       var body = doc.format === 'html'
         ? (doc.body || '')
-        : '<div class="cwdoc-plain">' + escapeHtml(doc.body || '') + '</div>';
+        : '<div class="cwdoc-plain">' + formatted(doc, 'html') + '</div>';
 
       var pages = (doc.pages || []).map(function (page, i) {
         return '<div class="cwdoc-page"><div class="cwdoc-page__title">'

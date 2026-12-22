@@ -19,7 +19,12 @@
  *   CWDocFormat.parse(text, { lists, align }) → [{ align, list, n, runs, raw }]
  *   CWDocFormat.stringify(lines)              → text (нетронутые строки — дословно)
  *   CWDocFormat.inline(text)                  → html абзаца, экранированный
- *   CWDocFormat.html(text, { lists, align })  → html письма, экранированный
+ *   CWDocFormat.html(text, { lists, align, lines }) → html письма, экранированный;
+ *                                               `lines` — строка в строку, без склейки
+ *                                               пустых (родителю нужен pre-wrap)
+ *   CWDocFormat.plain(text, …)                → чистый текст: e-mail, буфер обмена
+ *   CWDocFormat.whatsapp(text, …)             → текст со знаками WhatsApp
+ *   CWDocFormat.forModule('pioneer-school')   → { lists, align, lines } или null
  *
  * `lists` и `align` включает только тот, чей вывод умеет их показать: иначе «- »
  * остаётся текстом.
@@ -31,6 +36,14 @@
   var MARK = { b: '**', i: '*', u: '__' };
   var TAG = { b: 'strong', i: 'em', u: 'u' };
   var ALIGN = { '>>': 'right', '><': 'center', '<>': 'justify' };
+  /* Модули, чьи текстовые письма показываются с оформлением. Включать модуль —
+     только вместе с его печатью, PDF и отправкой: редактор не должен обещать то,
+     чего в письме не будет. `lists` и `align` — отдельно. */
+  var MODULES = {
+    'congress-project': { lists: false, align: false },
+    'pioneer-school': { lists: true, align: true, lines: true },
+    'journal': { lists: true, align: true, lines: true },
+  };
   var ALIGN_MARK = { right: '>> ', center: '>< ', justify: '<> ' };
 
   function normalize(text) {
@@ -209,17 +222,23 @@
   }
 
   function html(text, options) {
+    var byLine = !!(options && options.lines);
     var out = '';
     var open = null;   // { key, close }
     function close() { if (open) out += open.close; open = null; }
     parse(text, options).forEach(function (line) {
       var body = runsHtml(line.runs);
+      if (byLine && !line.list) {
+        close();
+        out += '<div' + (line.align ? ' style="text-align:' + line.align + '"' : '') + '>' + (body || '<br>') + '</div>';
+        return;
+      }
       if (!line.list && !body.trim()) { close(); return; }
       var key = line.list || 'p' + line.align;
       if (open && open.key === key && (key !== 'ol' || line.n === open.n + 1)) out += line.list ? '' : '<br>';
       else {
         close();
-        if (line.list) out += '<' + line.list + (line.n > 1 ? ' start="' + line.n + '"' : '') + '>';
+        if (line.list) out += '<' + line.list + (byLine ? ' style="margin:0;padding-left:2em;list-style:' + (line.list === 'ul' ? 'disc' : 'decimal') + '"' : '') + (line.n > 1 ? ' start="' + line.n + '"' : '') + '>';
         else out += '<p' + (line.align ? ' style="text-align:' + line.align + '"' : '') + '>';
         open = { key: key, close: '</' + (line.list || 'p') + '>' };
       }
@@ -230,5 +249,60 @@
     return out;
   }
 
-  global.CWDocFormat = { parse: parse, stringify: stringify, write: write, tidy: tidy, inline: inline, html: html };
+  /* ─── Без разметки ─── */
+
+  function textOf(line) { return line.runs.map(function (run) { return run.text; }).join(''); }
+
+  function plain(text, options) {
+    return parse(text, options).map(function (line) {
+      return (line.list === 'ul' ? '• ' : line.list === 'ol' ? line.n + '. ' : '') + textOf(line);
+    }).join('\n');
+  }
+
+  /** WhatsApp понимает `*жирный*` и `_курсив_` только в пределах строки и целым
+      словом; иначе показал бы сами знаки — такое выделение опускаем.
+      Подчёркивания у него нет. */
+  function whatsapp(text, options) {
+    var word = /[\p{L}\p{N}_*]/u;
+    return parse(text, options).map(function (line) {
+      var all = textOf(line);
+      var before = {};
+      var after = {};
+      function wrap(from, to, mark) {
+        while (from < to && /\s/.test(all.charAt(from))) from++;
+        while (to > from && /\s/.test(all.charAt(to - 1))) to--;
+        if (from === to || word.test(all.charAt(from - 1)) || word.test(all.charAt(to))) return;
+        before[from] = (before[from] || '') + mark;
+        after[to] = mark + (after[to] || '');
+      }
+      /** Отрезки с одним значением `key`, где включён `flag`. */
+      function spans(flag, mark, key) {
+        var pos = 0;
+        var start = 0;
+        var last = null;
+        tidy(line.runs).concat([{ text: '' }]).forEach(function (run) {
+          var now = run[flag] ? key(run) : '';
+          if (now !== last) {
+            if (last) wrap(start, pos, mark);
+            start = pos;
+            last = now;
+          }
+          pos += run.text.length;
+        });
+      }
+      spans('b', '*', function () { return 'b'; });
+      /* Курсив не пересекает границу жирного: знаки должны закрываться по порядку. */
+      spans('i', '_', function (run) { return run.b ? 'ib' : 'i'; });
+      var out = '';
+      for (var i = 0; i <= all.length; i++) out += (after[i] || '') + (before[i] || '') + all.charAt(i);
+      return (line.list === 'ul' ? '- ' : line.list === 'ol' ? line.n + '. ' : '') + out;
+    }).join('\n');
+  }
+
+  function forModule(id) { return MODULES[id] || null; }
+
+  global.CWDocFormat = {
+    parse: parse, stringify: stringify, write: write, tidy: tidy, inline: inline, html: html,
+    plain: plain, whatsapp: whatsapp, forModule: forModule,
+  };
 })(typeof self !== 'undefined' ? self : this);

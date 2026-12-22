@@ -37,12 +37,21 @@ const PSPdf = {
   FONTS: [],
 
   SETS: {
-    /* Выгрузка PDF и письма учащимся: jsPDF, встроенный кириллический шрифт
-       для бланка и писем, сборщик. Один набор на два тракта намеренно —
-       обе бумаги собирает один и тот же PdfExport. */
+    /* Выгрузка PDF: jsPDF, встроенный кириллический шрифт
+       для бланка, сборщик. */
     pdf: [
       '../shared/vendor/jspdf.umd.min.js',
       '../shared/fonts/noto-sans-pdf-regular.js',
+      'js/export/pdfExport.js',
+    ],
+    /* Письма (приглашение, пакет собранию): тот же сборщик плюс начертания для
+       жирного и курсива — выгрузкам и бланку они не нужны. */
+    letter: [
+      '../shared/vendor/jspdf.umd.min.js',
+      '../shared/fonts/noto-sans-pdf-regular.js',
+      '../shared/fonts/noto-sans-pdf-bold.js',
+      '../shared/fonts/noto-sans-pdf-italic.js',
+      '../shared/fonts/noto-sans-pdf-bolditalic.js',
       'js/export/pdfExport.js',
     ],
     /* Импорт PDF: pdf.js плюс разборщик таблиц. Воркер здесь НЕ перечислен —

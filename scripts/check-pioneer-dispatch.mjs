@@ -118,7 +118,7 @@ function unzip(buf) {
   };
   ctx.window = ctx; ctx.self = ctx;
   vm.createContext(ctx);
-  for (const f of ['js/db.js', 'js/modules/history.js', 'js/modules/students.js', 'js/modules/schools.js', 'js/modules/registrationSchema.js', 'js/modules/registration.js', 'js/modules/dispatch.js']) {
+  for (const f of ['../shared/escape.js', '../shared/doc-format.js', 'js/modules/letters.js', 'js/db.js', 'js/modules/history.js', 'js/modules/students.js', 'js/modules/schools.js', 'js/modules/registrationSchema.js', 'js/modules/registration.js', 'js/modules/dispatch.js']) {
     vm.runInContext(readFileSync(join(PS, f), 'utf8'), ctx, { filename: f });
   }
   await ctx.DB.ready();
@@ -149,8 +149,11 @@ function unzip(buf) {
   let g = groups.find((x) => x.key === 'c1');
   ok('после срока без всех ответов — просрочено', g.sent && g.overdue && g.entry.sentAt === '2026-11-15');
   ok('напоминание — только неответившим', Dispatch.pending(g).map((s) => s.id).join() === 'a');
-  const links = Dispatch.links(g, { title: 'Напоминание', body: 'Текст & список' });
+  const links = Dispatch.links(g, { title: 'Напоминание', body: '**Текст** & *список*\n- пункт' });
   ok('ссылки WhatsApp и почты', links.whatsapp.startsWith('https://wa.me/420777000111?text=') && links.email.startsWith('mailto:e%40x.cz?subject='), JSON.stringify(links));
+
+  ok('WhatsApp — своими знаками, письмо — чистым текстом', decodeURIComponent(links.whatsapp.split('text=')[1]) === '*Текст* & _список_\n- пункт'
+    && decodeURIComponent(links.email.split('body=')[1]) === 'Текст & список\n• пункт', JSON.stringify(links));
 
   await Dispatch.setDeadline(g, '2027-03-01');
   g = Dispatch.groups(await Students.list(), await Dispatch.getState(), cfg, '2027-02-01').find((x) => x.key === 'c1');

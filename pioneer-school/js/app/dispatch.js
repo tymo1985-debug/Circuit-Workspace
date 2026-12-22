@@ -261,7 +261,7 @@ async function openDispatchPreview(group) {
       <button class="md-btn md-btn-tonal" id="doc-template-btn">${esc(T('doc.win_title'))}</button>
       <button class="md-btn md-btn-text" id="doc-close-btn">${esc(T('common.close'))}</button>
     </div>`);
-  $('#doc-paper').textContent = doc.body;
+  $('#doc-paper').innerHTML = Letters.html(doc.body);
   $('#doc-template-btn').onclick = () => openDocTemplate(doc, group.name, () => openDispatchPreview(group));
   $('#doc-close-btn').onclick = closeModal;
 }
@@ -318,7 +318,7 @@ async function openDispatchReminder(groups) {
     </div>`);
 
   $('#doc-template-btn').onclick = () => openDocTemplate(items[0].doc, items[0].group.name, () => openDispatchReminder(groups));
-  items.forEach((it, i) => { $('#dispatch-remind-text-' + i).textContent = it.doc.body; });
+  items.forEach((it, i) => { $('#dispatch-remind-text-' + i).innerHTML = Letters.html(it.doc.body); });
   const done = async (i) => {
     await Dispatch.markReminded(items[i].group);
     Letters.snapshotFor(items[i].doc, { entity: Letters.REMINDER.entity, id: items[i].group.key, title: items[i].group.name }, 'manual', false);
@@ -327,7 +327,7 @@ async function openDispatchReminder(groups) {
   $all('.dispatch-copy').forEach((btn) => {
     btn.onclick = async () => {
       const i = Number(btn.dataset.i);
-      try { await navigator.clipboard.writeText(items[i].doc.body); } catch (e) { return void Dlg.alert(e.message); }
+      try { await navigator.clipboard.writeText(Letters.plain(items[i].doc.body)); } catch (e) { return void Dlg.alert(e.message); }
       btn.textContent = T('ps.dispatch.copied');
       done(i);
     };

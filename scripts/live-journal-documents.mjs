@@ -63,6 +63,13 @@ const J_URL = BASE + '/journal/index.html';
 const D_URL = BASE + '/documents/index.html';
 const pj = await ctx.newPage(); watch(pj, 'journal');
 const settle = (p, ms = 400) => p.waitForTimeout(ms);
+const LETTER = '#letterBody [data-ed-surface]';
+const letterText = () => pj.innerText(LETTER).then((s) => s.trimEnd());
+const fillLetter = async (text) => {
+  await pj.click(LETTER);
+  await pj.keyboard.press('ControlOrMeta+a');
+  for (const [i, line] of text.split('\n').entries()) { if (i) await pj.keyboard.press('Enter'); await pj.keyboard.type(line); }
+};
 const docCount = (pid) => pj.evaluate((id) => CWDB.documents.getAll().then((r) => r.filter((d) => d.entityKey === 'journal:project:' + id).length), pid);
 /* Окно печати: headless не показывает диалог, но окно открывается по-настоящему. */
 ctx.on('page', (p) => { p.on('pageerror', (e) => errors.push('print: ' + String(e))); });
@@ -87,14 +94,14 @@ ok('кнопка «Создать письмо» активна', /Создат�
 ok('история пуста', /нет|пуст/i.test(await pj.innerText('#projectDocs')));
 ok('ссылка на архив проекта', (await pj.getAttribute('#projectArchiveLink', 'href')) === '../documents/index.html#archive/journal/project/' + encodeURIComponent(ids.p));
 await pj.click('#projectLetterBtn');
-await pj.waitForFunction(() => document.getElementById('letterBody').value.length > 0);
-ok('превью: тема и текст подставлены', (await pj.inputValue('#letterSubject')) === 'Живой проект' && (await pj.inputValue('#letterBody')) === 'Описание проекта\nвторая строка');
+await pj.waitForFunction(() => document.getElementById('letterBody').innerText.trim().length > 0);
+ok('превью: тема и текст подставлены', (await pj.inputValue('#letterSubject')) === 'Живой проект' && (await letterText()) === 'Описание проекта\nвторая строка');
 ok('открытие композера снимка не создаёт', (await docCount(ids.p)) === 0);
 await pj.click('#letterCopyBody'); await settle(pj);
 ok('копирование: текст в буфере, снимка нет', (await pj.evaluate(() => navigator.clipboard.readText())) === 'Описание проекта\nвторая строка' && (await docCount(ids.p)) === 0);
 await pj.selectOption('#letterLang', 'de'); await settle(pj);
 ok('смена языка снимка не создаёт', (await docCount(ids.p)) === 0);
-await pj.fill('#letterBody', 'Описание проекта\nвторая строка\nРазовая правка');
+await fillLetter( 'Описание проекта\nвторая строка\nРазовая правка');
 await pj.click('#letterSave'); await settle(pj);
 ok('ручное сохранение: снимок с правкой', (await docCount(ids.p)) === 1 && await pj.evaluate((id) => CWDB.documents.getAll().then((r) => r.some((d) => d.entityKey === 'journal:project:' + id && /Разовая правка/.test(d.body) && d.edited === true && d.reason === 'manual')), ids.p));
 ok('шаблон не изменён правкой', await pj.evaluate(() => CWDB.templates.getAll().then((r) => r.length === 0)));
@@ -108,7 +115,28 @@ if (win) await win.close().catch(() => {});
 const printed = await pj.waitForFunction((id) => CWDB.documents.getAll().then((r) => r.some((d) => d.entityKey === 'journal:project:' + id && (d.reasons || [d.reason]).includes('print'))), ids.p, { timeout: 10000 }).then(() => true, () => false);
 ok('печать: снимок с причиной print', printed);
 ok('journalLinks для документов нет', await pj.evaluate(() => CWDB.journalLinks.getAll().then((r) => r.length === 0)));
+/* Оформление: в базе знаки, на экране, в буфере и на бумаге — вид. */
+await fillLetter('Важно\nраз\nПодпись');
+await pj.evaluate(() => { const line = document.querySelectorAll('#letterBody [data-ed-line]'); getSelection().selectAllChildren(line[0]); });
+await pj.click('#letterBody [data-ed-act="b"]');
+await pj.click('#letterBody [data-ed-act="center"]');
+await pj.evaluate(() => { const line = document.querySelectorAll('#letterBody [data-ed-line]'); getSelection().selectAllChildren(line[1]); });
+await pj.click('#letterBody [data-ed-act="ul"]');
+await pj.screenshot({ path: '/tmp/journal-letter-format.png' });
+await pj.click('#letterCopyBody'); await settle(pj);
+const copied = await pj.evaluate(() => navigator.clipboard.readText());
+ok('оформление: в буфере — чистый текст', copied === 'Важно\n• раз\nПодпись', JSON.stringify(copied));
+const popupF = ctx.waitForEvent('page', { timeout: 5000 }).catch(() => null);
+await pj.click('#letterPrint');
+const winF = await popupF;
+await settle(pj, 700);
+const sheet = winF ? await winF.evaluate(() => document.body.innerHTML).catch(() => '') : '';
+if (winF) await winF.close().catch(() => {});
+ok('оформление: на печати', /text-align:center"><strong>Важно<\/strong>/.test(sheet) && /<li>раз<\/li>/.test(sheet) && !/\*\*/.test(sheet), sheet.slice(0, 400));
+await pj.waitForFunction(() => CWDB.documents.getAll().then((r) => r.some((d) => /Важно/.test(d.body))), null, { timeout: 10000 }).catch(() => {});
+ok('оформление: в архиве — знаки', await pj.evaluate(() => CWDB.documents.getAll().then((r) => r.some((d) => d.body === '>< **Важно**\n- раз\nПодпись'))));
 await pj.click('#letterClose'); await settle(pj);
+ok('оформление: карточка архива', /<strong>Важно<\/strong>/.test(await pj.innerHTML('#projectDocs')) && !/\*\*Важно/.test(await pj.innerHTML('#projectDocs')));
 ok('история показывает снимок', (await pj.locator('#projectDocs .cwdoc').count()) >= 1);
 
 /* ═══ 2. Повторное открытие — один обработчик ═════════════════════════ */
@@ -161,17 +189,17 @@ for (const bad of ['#template/nope.tpl', '#template/%3Cimg%20src%3Dx%3E', '#arch
 /* Журнал НЕ перезагружается: его кэш шаблонов прочитан до правки в «Документах». */
 ok('Журнал открыт без перезагрузки на экране проекта', pj.url() === projUrl && await pj.evaluate(() => !!self.CWJournal));
 await pj.click('#projectLetterBtn');
-await pj.waitForFunction(() => document.getElementById('letterBody').value.length > 0);
+await pj.waitForFunction(() => document.getElementById('letterBody').innerText.trim().length > 0);
 ok('язык письма запомнен (CWDocLang: de)', (await pj.inputValue('#letterLang')) === 'de');
 await pj.selectOption('#letterLang', 'ru'); await settle(pj);
-ok('правка шаблона в другой вкладке → новый текст без перезагрузки Журнала', (await pj.inputValue('#letterSubject')) === 'Тема: Живой проект' && /^Дорогие братья!/.test(await pj.inputValue('#letterBody')));
+ok('правка шаблона в другой вкладке → новый текст без перезагрузки Журнала', (await pj.inputValue('#letterSubject')) === 'Тема: Живой проект' && /^Дорогие братья!/.test(await letterText()));
 await pj.click('#letterClose'); await settle(pj);
 await pd.goto('about:blank');
 await pd.goto(D_URL, { waitUntil: 'load' });
 await pd.waitForFunction(() => !!self.CWTemplates && self.CWTemplates.stored);
 await pd.evaluate(async () => { await CWTemplates.save('sys.journal.project.letter', 'ru', { subject: 'Вторая правка: {{project.title}}', body: 'Второй текст\n{{project.body}}' }); });
 await pj.click('#projectLetterBtn');
-await pj.waitForFunction(() => /Второй текст/.test(document.getElementById('letterBody').value), null, { timeout: 5000 }).catch(() => {});
+await pj.waitForFunction(() => /Второй текст/.test(document.getElementById('letterBody').innerText.trim()), null, { timeout: 5000 }).catch(() => {});
 ok('вторая правка — снова видна при следующем открытии композера', (await pj.inputValue('#letterSubject')) === 'Вторая правка: Живой проект');
 /* Отказ архива: «сохранено» не показывается; печать — своя строка. */
 await pj.evaluate(() => { self.__byIndex = CWDB.documents.byIndex; CWDB.documents.byIndex = () => Promise.reject(new Error('idb-read-failed')); });
@@ -296,13 +324,13 @@ await pj.waitForSelector('#projectDocs .cwdoc');
 ok('после перезагрузки история на месте', (await pj.locator('#projectDocs .cwdoc').count()) >= 1);
 ok('ширина 430: без горизонтальной прокрутки', await pj.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
 await pj.click('#projectLetterBtn');
-await pj.waitForFunction(() => document.getElementById('letterBody').value.length > 0);
+await pj.waitForFunction(() => document.getElementById('letterBody').innerText.trim().length > 0);
 ok('композер влезает в 430', await pj.evaluate(() => document.getElementById('letterDialog').getBoundingClientRect().width <= window.innerWidth));
 await pj.screenshot({ path: '/tmp/j9b-composer-430.png' });
 {
   /* Окно «Шаблон для всех» поверх письма. */
   const w = templateWindow(pj);
-  const body = () => pj.inputValue('#letterBody');
+  const body = () => letterText();
   const norm = (s) => s.replace(/\s+/g, ' ').trim();
   await w.open('#letterTemplateBtn');
   const lang = await w.lang();
@@ -315,7 +343,7 @@ await pj.screenshot({ path: '/tmp/j9b-composer-430.png' });
   await w.close();
   ok('окно шаблона: письмо обновилось само', /ПРОБА-ВСЕМ/.test(await body()));
   ok('окно шаблона: в базе — переменная', /\{\{project\.body\}\}/.test(await w.stored('sys.journal.project.letter', lang)));
-  await pj.fill('#letterBody', 'РАЗОВО');
+  await fillLetter( 'РАЗОВО');
   await w.open('#letterTemplateBtn');
   await w.type(' ЕЩЁ');
   await w.save();

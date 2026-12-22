@@ -222,7 +222,7 @@
 
 ## Ленивая догрузка библиотек (N-3, закрыт 31.08.2026) — инварианты
 
-- Наборы `pdf`, `import`, `excel`, `form`, `tasksrc`, `taskletter` — `js/pdfstack.js` (`SETS`)
+- Наборы `pdf`, `letter` (письма), `import`, `excel`, `form`, `tasksrc`, `taskletter` — `js/pdfstack.js` (`SETS`)
   поверх общего `shared/pdfstack.js`. Тяжёлым вендорам и сборщикам набора
   (`PdfExport`, `PdfImport`, `XlsxExport`, `PdfFormExport`) не место в
   разметке; каждая точка выдачи — после `ensure()`.

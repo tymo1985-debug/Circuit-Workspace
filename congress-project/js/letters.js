@@ -398,7 +398,7 @@ function renderDocsArchive() {
   let rows = q ? docsArchive.rows.filter(d =>
     String(d.entityTitle || "").toLowerCase().includes(q)
     || String(d.subject || "").toLowerCase().includes(q)
-    || String(d.body || "").toLowerCase().includes(q)) : docsArchive.rows;
+    || self.CWDocsView.searchText(d).toLowerCase().includes(q)) : docsArchive.rows;
   if (!rows.length) { box.innerHTML = self.CWDocsView.stateHtml("nothing"); return; }
   /* Подпись задания над карточкой: сама карточка её не показывает — она общая
      и про сущность-владельца ничего не знает. Удалённое задание помечается,

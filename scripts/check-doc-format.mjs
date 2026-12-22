@@ -56,6 +56,18 @@ is('выравнивание', F.html('>> a\n>> b\n>< c\n<> d', ALL),
   '<p style="text-align:right">a<br>b</p><p style="text-align:center">c</p><p style="text-align:justify">d</p>');
 is('не включены — остаются текстом', F.html('- a\n>> b', {}), '<p>- a<br>&gt;&gt; b</p>');
 
+is('строка в строку: пустые не теряются', F.html('a\n\n\n>< b\n- c', { ...ALL, lines: true }),
+  '<div>a</div><div><br></div><div><br></div><div style="text-align:center">b</div><ul style="margin:0;padding-left:2em;list-style:disc"><li>c</li></ul>');
+
+console.log('\n3а. Без разметки: e-mail и WhatsApp');
+const SRC = '>> **Дата**\n\n- *раз* и __два__\n1. **три *четыре***\n5 * 3';
+is('чистый текст', F.plain(SRC, ALL), 'Дата\n\n• раз и два\n1. три четыре\n5 * 3');
+is('WhatsApp', F.whatsapp(SRC, ALL), '*Дата*\n\n- _раз_ и два\n1. *три _четыре_*\n5 * 3');
+is('WhatsApp: выделение через строки — в каждой', F.whatsapp('**a\nb**', ALL), '*a*\n*b*');
+is('WhatsApp: часть слова — без знаков', F.whatsapp('**сл**ово, **да**!', ALL), 'слово, *да*!');
+is('WhatsApp: курсив переходит границу жирного', F.whatsapp('*a **b*** c', ALL), '_a_ *_b_* c');
+is('модули', [F.forModule('pioneer-school').align, F.forModule('journal').lists, F.forModule('circuit-planner')].join(), 'true,true,');
+
 console.log('\n4. Записал — прочитал: случайные строки');
 let seed = 20261222;
 const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };

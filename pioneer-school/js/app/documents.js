@@ -25,7 +25,7 @@ function renderDocsArchiveList() {
   const rows = q ? docsArchive.rows.filter((d) =>
     String(d.entityTitle || '').toLowerCase().includes(q)
     || String(d.subject || '').toLowerCase().includes(q)
-    || String(d.body || '').toLowerCase().includes(q)) : docsArchive.rows;
+    || self.CWDocsView.searchText(d).toLowerCase().includes(q)) : docsArchive.rows;
   if (!rows.length) { box.innerHTML = self.CWDocsView.stateHtml('nothing'); return; }
   box.innerHTML = rows.map((d) => '<div class="docs-arc__item"><div class="docs-arc__owner">'
     + esc(d.entityTitle || T('doc.archive_entity_gone'))
@@ -119,10 +119,8 @@ async function openLetterComposer(student) {
     </div>
   `);
 
-  // Текст кладём через textContent, а не в шаблон строки: тело письма —
-  // пользовательские данные, и любая угловая скобка в нём не должна стать
-  // разметкой.
-  $('#doc-paper').textContent = doc.body;
+  // Letters.html экранирует: угловая скобка в тексте письма разметкой не станет.
+  $('#doc-paper').innerHTML = Letters.html(doc.body);
 
   $('#doc-close-btn').onclick = () => { composerState = null; closeModal(); };
   $('#doc-edit-btn').onclick = () => enableComposerEdit();
@@ -147,14 +145,13 @@ async function openLetterComposer(student) {
  * «Шаблон для всех» — общий редактор (shared/doc-editor.js) поверх письма.
  * Открывается та колонка языка, из которой письмо собрано на деле (doc.lang);
  * предпросмотр — с данными этого письма и той же подстановкой (Letters.fill).
- * Разметки у писем Школы нет: `**` уходит в PDF как есть, так и показываем.
  */
 function openDocTemplate(doc, entity, onSaved) {
   if (!self.CWDocEditor || !self.CWDB || !Letters.available()) return void Dlg.alert(T('doc.win_unavailable'));
   self.CWDocEditor.openWindow(doc.templateId, {
     label: entity,
     lang: doc.lang,
-    html: (text) => `<div style="white-space:pre-wrap">${esc(Letters.fill(text, doc.data))}</div>`,
+    html: (text) => `<div style="white-space:pre-wrap">${Letters.html(Letters.fill(text, doc.data))}</div>`,
     onClose: (saved) => { if (saved) onSaved(); }
   });
 }
@@ -165,20 +162,20 @@ function enableComposerEdit() {
   if (!composerState || composerState.edited) return;
   composerState.edited = true;
   const paper = $('#doc-paper');
-  paper.contentEditable = 'true';
-  paper.focus();
+  paper.className = '';
+  composerState.field = self.CWDocEditor.letterField(paper, { module: Letters.MODULE, value: composerState.doc.body, label: composerState.doc.title });
+  composerState.field.focus();
   $('#doc-edit-btn').textContent = T('ps.docs.edit_on');
   $('#doc-edit-btn').disabled = true;
   $('#doc-edit-hint').hidden = false;
 }
 
-// Текущее содержимое предпросмотра. После правки берём из DOM: именно
-// правленый текст должен уйти и в печать, и в PDF, и в архив.
+// Текущее письмо. После правки берём из поля: именно правленый текст должен
+// уйти и в печать, и в PDF, и в архив.
 function currentComposerDoc() {
   if (!composerState) return null;
-  const paper = $('#doc-paper');
-  if (!composerState.edited || !paper) return composerState.doc;
-  return { ...composerState.doc, body: paper.innerText || paper.textContent || '' };
+  if (!composerState.field) return composerState.doc;
+  return { ...composerState.doc, body: composerState.field.value() };
 }
 
 // Печать идёт через изолированное окно, а не через @media print приложения:
@@ -191,10 +188,9 @@ function printComposerDoc() {
   const ok = CWPrint.document({
     title: doc.title,
     lang: PSDocLang.get(),
-    // Тело письма — простой текст, поэтому переносы держит сам body.
-    // В общий слой это не уехало: у Клиндария документ приходит размеченным.
+    // Строки письма — свои блоки (Letters.html); pre-wrap держит пробелы.
     css: 'body{white-space:pre-wrap}',
-    html: `<h1>${esc(doc.title)}</h1>${esc(doc.body)}`,
+    html: `<h1>${esc(doc.title)}</h1>${Letters.html(doc.body)}`,
     onBlocked: () => Dlg.alert(T('ps.docs.print_blocked')),
   });
   if (!ok) return;
@@ -207,7 +203,7 @@ function printComposerDoc() {
 async function pdfComposerDoc() {
   const doc = currentComposerDoc();
   if (!doc) return;
-  if (!(await PSPdf.ensure('pdf'))) return;
+  if (!(await PSPdf.ensure('letter'))) return;
   try {
     PdfExport.downloadLetter({
       title: doc.title,

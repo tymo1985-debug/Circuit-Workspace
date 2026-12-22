@@ -171,6 +171,22 @@ console.log('\n4а. Окно «Шаблон для всех»');
   cw.length = 0;
   await w.close();
   ok('разовая правка осталась, об этом сказано', /РАЗОВО/.test(await paper()) && !/ЕЩЁ/.test(await paper()) && cw.length === 1, JSON.stringify(cw));
+  /* Оформление одного письма: PDF с настоящими начертаниями, печать, архив. */
+  await page.evaluate(() => {
+    const lines = [...document.querySelectorAll('#doc-paper [data-ed-line]')].filter((l) => l.innerText.trim());
+    getSelection().selectAllChildren(lines[1]);
+  });
+  await page.click('#doc-paper [data-ed-act="b"]');
+  await page.click('#doc-paper [data-ed-act="right"]');
+  await page.screenshot({ path: '/tmp/pioneer-letter-format.png' });
+  const one = await page.evaluate(async () => {
+    const doc = currentComposerDoc();
+    await PSPdf.ensure('letter');
+    const pdf = PdfExport.buildLetterDoc(doc);
+    return { body: doc.body, html: Letters.html(doc.body), fonts: pdf.getFontList().NotoSans };
+  });
+  ok('оформление письма: знаки в тексте, вид на листе', /^>> \*\*.+\*\*$/m.test(one.body) && /text-align:right"><strong>/.test(one.html), one.body.slice(0, 200));
+  ok('оформление письма: в PDF — жирное начертание', one.fonts.join() === 'normal,bold', one.fonts.join());
   await page.evaluate(() => closeModal());
 
   /* Письма старейшинам: предпросмотр пакета и напоминание. */

@@ -54,6 +54,7 @@ const ASSETS = [
   '../shared/db.js',
   '../shared/archive.js',
   '../shared/documents.js',
+  '../shared/doc-format.js',
   '../shared/docsview.js',
   '../shared/fonts/noto-sans-latin-400-normal.woff2',
   '../shared/fonts/noto-sans-latin-ext-400-normal.woff2',

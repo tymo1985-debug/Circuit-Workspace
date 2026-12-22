@@ -96,6 +96,7 @@ ok('загрузчик на месте', cold.loader);
 console.log('\n2. Догрузка наборов');
 for (const [kind, names] of Object.entries({
   pdf: ['jspdf', 'PDF_FONT_NOTO_SANS', 'PdfExport'],
+  letter: ['PDF_FONT_NOTO_SANS_BOLD', 'PDF_FONT_NOTO_SANS_ITALIC', 'PDF_FONT_NOTO_SANS_BOLDITALIC', 'PdfExport'],
   import: ['pdfjsLib', 'PdfImport'],
   excel: ['XLSX', 'XlsxExport'],
   form: ['PDFLib', 'fontkit', 'PDF_FONT_NOTO_SANS', 'PdfFormExport'],

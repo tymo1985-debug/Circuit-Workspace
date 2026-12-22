@@ -121,13 +121,13 @@ const Dispatch = {
 
   /**
    * Файлы пакета одного собрания. folder — папка внутри ZIP (название
-   * собрания: и в одиночном пакете, и в «всех пакетах»). Наборы 'pdf' и 'form' догружаются
+   * собрания: и в одиночном пакете, и в «всех пакетах»). Наборы 'letter' и 'form' догружаются
    * здесь же.
    * @returns {Promise<{files:Array, docs:Array}|null>} docs — для снимков в
    *   архив; null — ПДФ-стек не загрузился (сообщение уже показал PSPdf).
    */
   async packageFiles(group, folder = '') {
-    if (!(await PSPdf.ensure('pdf')) || !(await PSPdf.ensure('form'))) return null;
+    if (!(await PSPdf.ensure('letter')) || !(await PSPdf.ensure('form'))) return null;
     const config = await Registration.getConfig();
     const overrides = { deadline: group.deadline };
     const names = group.invitees.map((s) => Students.fullName(s));
@@ -177,11 +177,10 @@ const Dispatch = {
   links(group, doc) {
     const rec = group.record || {};
     const digits = String(rec.contactPhone || '').replace(/\D+/g, '');
-    const text = encodeURIComponent(doc.body);
     return {
-      whatsapp: digits ? `https://wa.me/${digits}?text=${text}` : '',
+      whatsapp: digits ? `https://wa.me/${digits}?text=${encodeURIComponent(Letters.whatsapp(doc.body))}` : '',
       email: rec.contactEmail
-        ? `mailto:${encodeURIComponent(rec.contactEmail)}?subject=${encodeURIComponent(doc.title)}&body=${text}`
+        ? `mailto:${encodeURIComponent(rec.contactEmail)}?subject=${encodeURIComponent(doc.title)}&body=${encodeURIComponent(Letters.plain(doc.body))}`
         : ''
     };
   }

@@ -36,7 +36,7 @@
   var protectUi = { mode: null, resolve: null, entryId: null, busy: false, state: 'off' };
 
   /* Диалоги, где может стоять расшифрованный текст: при блокировке — закрыть. */
-  var TEXT_DIALOGS = ['taskDialog', 'noteDialog', 'carrySheet', 'projectDialog', 'pickDialog'];
+  var TEXT_DIALOGS = ['taskDialog', 'noteDialog', 'carrySheet', 'projectDialog', 'pickDialog', 'letterDialog'];
   var SECRET_FIELDS = ['protectOld', 'protectPass', 'protectConfirm'];
   /* Каждый динамический контейнер разметки классифицирован: либо он здесь,
      либо в NOT_PLAIN scripts/check-journal-plain-containers.mjs с причиной.
@@ -49,7 +49,7 @@
     'congTasksList', 'congArchiveList', 'congNodeOverview',
     'visitRecords', 'carryList', 'visitSummaryTasks', 'visitSummaryCarry', 'visitSummaryTasksList', 'visitSummaryCarryList',
     'projectTitle', 'projectBody', 'projectTasks', 'projectNodes', 'projectItems', 'projectHistory',
-    'searchResults', 'archiveList', 'carrySheetTitle', 'carrySheetHist', 'pickDialogList',
+    'searchResults', 'archiveList', 'carrySheetTitle', 'carrySheetHist', 'pickDialogList', 'letterBody',
   ];
 
   var MODE_TEXT = {

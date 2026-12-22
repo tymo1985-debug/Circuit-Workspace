@@ -84,13 +84,6 @@
     'journal': ['project', 'doc'],
   };
 
-  /* Модули, чьи текстовые письма показываются с оформлением (doc-format.js).
-     Включать модуль — только вместе с его печатью, PDF и отправкой: редактор не
-     должен обещать то, чего в письме не будет. `lists` и `align` — отдельно. */
-  var RICH_BY_MODULE = {
-    'congress-project': { lists: false, align: false },
-  };
-
   /* Кнопки над текстом: контуры 24×24 и подпись. */
   var ICONS = {
     undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
@@ -108,7 +101,7 @@
     ol: 'Нумерованный список', left: 'По левому краю', center: 'По центру', right: 'По правому краю', justify: 'По ширине',
   };
   function toolGroup(id, acts) {
-    return '<div class="ed__format" id="' + id + '" role="group">' + acts.map(function (act) {
+    return '<div class="ed__format"' + (id ? ' id="' + id + '"' : '') + ' role="group">' + acts.map(function (act) {
       var key = 'doc.tool.' + act;
       return '<button type="button" class="md-btn md-btn-text md-state-layer" data-ed-act="' + act + '"'
         + ' title="' + LABELS[act] + '" aria-label="' + LABELS[act] + '" data-i18n-title="' + key + '" data-i18n-aria-label="' + key + '">'
@@ -116,6 +109,71 @@
           + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + ICONS[act] + '"/></svg>')
         + '</button>';
     }).join('') + '</div>';
+  }
+
+  /** Кнопки над текстом; `target()` — поле, к которому они относятся. */
+  function bindTools(bar, target) {
+    /* Нажатие не забирает фокус у текста: иначе выделение теряется до click. */
+    bar.addEventListener('mousedown', function (e) {
+      if (e.target.closest('[data-ed-act]')) e.preventDefault();
+    });
+    bar.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-ed-act]');
+      var surface = btn && target();
+      if (!surface) return;
+      var act = btn.getAttribute('data-ed-act');
+      if (act === 'undo' || act === 'redo') surface[act]();
+      else if (LETTERS[act]) surface.format(act);
+      else surface.block(act);
+    });
+  }
+
+  function bindKeys(surface) {
+    surface.el.addEventListener('keydown', function (e) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      /* e.code: в русской раскладке e.key — не «b». */
+      var flag = ({ KeyB: 'b', KeyI: 'i', KeyU: 'u' })[e.code];
+      if (!flag) return;
+      e.preventDefault();
+      surface.format(flag);
+    });
+  }
+
+  /**
+   * Поле одного готового письма («Только это письмо»): те же кнопки и то же
+   * поле, что у шаблона, без переменных и сохранения — их ведёт модуль.
+   *
+   *   var f = CWDocEditor.letterField(host, { module, value, label });
+   *   f.setValue(text);  f.value();  f.focus();
+   */
+  function letterField(host, options) {
+    var rich = global.CWDocFormat.forModule(options.module) || {};
+    host.innerHTML = '<div class="ed__toolbar">'
+      + toolGroup('', ['undo', 'redo']) + toolGroup('', ['b', 'i', 'u'])
+      + (rich.lists ? toolGroup('', ['ul', 'ol']) : '')
+      + (rich.align ? toolGroup('', ['left', 'center', 'right', 'justify']) : '')
+      + '</div><div class="ed__area ed__area--letter" role="textbox" aria-multiline="true"></div>';
+    if (global.CWI18n && global.CWI18n.apply) global.CWI18n.apply(host);
+    var area = host.querySelector('.ed__area');
+    area.setAttribute('aria-label', options.label || '');
+    function sync() {
+      host.querySelector('[data-ed-act="undo"]').disabled = !surface.canUndo();
+      host.querySelector('[data-ed-act="redo"]').disabled = !surface.canRedo();
+    }
+    var surface = global.CWDocSurface.create(area, {
+      format: 'text',
+      /* Подстановка уже сделана: переменная в готовом письме — всегда ошибка. */
+      describe: function (part) {
+        return { known: false, key: null, label: part.name, unknownTitle: t('doc.var_unknown', { token: part.token }) };
+      },
+      onChange: sync,
+    });
+    surface.setRich(rich);
+    bindTools(host.querySelector('.ed__toolbar'), function () { return surface; });
+    bindKeys(surface);
+    function setValue(text) { surface.setValue(text); sync(); }
+    setValue(options.value || '');
+    return { setValue: setValue, value: surface.value, focus: function () { area.focus({ preventScroll: true }); } };
   }
 
   /* Язык ДОКУМЕНТА (не язык интерфейса, не путать с CWDocLang, который
@@ -482,7 +540,7 @@
     function mainSurface() { return isHtml(currentTpl()) ? htmlSurface : textSurface; }
 
     /** Показ текстового письма с оформлением: что умеет вывод его модуля. */
-    function richOf(tpl) { return isHtml(tpl) ? null : RICH_BY_MODULE[tpl.module] || null; }
+    function richOf(tpl) { return isHtml(tpl) ? null : self.CWDocFormat.forModule(tpl.module); }
 
     /** Строка кнопок: какие группы есть у этого письма и доступна ли отмена. */
     function renderTools() {
@@ -587,7 +645,7 @@
       return data;
     }
 
-    /** Простой текст без оформления (RICH_BY_MODULE — те письма идут через
+    /** Простой текст без оформления (CWDocFormat.forModule — те письма идут через
         CWDocFormat.html). */
     function plainToHtml(text) {
       return escapeHtml(text)
@@ -1007,31 +1065,12 @@
         btn.addEventListener('click', function () { setView(btn.dataset.view); });
       });
 
-      /* Нажатие не забирает фокус у текста: иначе выделение теряется до click. */
-      $('.ed__toolbar').addEventListener('mousedown', function (e) {
-        if (e.target.closest('[data-ed-act]')) e.preventDefault();
-      });
-      $('.ed__toolbar').addEventListener('click', function (e) {
-        var btn = e.target.closest('[data-ed-act]');
-        var target = btn && targetSurface();
-        if (!target) return;
-        var act = btn.getAttribute('data-ed-act');
-        if (act === 'undo' || act === 'redo') target[act]();
-        else if (LETTERS[act]) target.format(act);
-        else target.block(act);
-      });
+      bindTools($('.ed__toolbar'), targetSurface);
       /* Страниц несколько, история у каждой своя. */
       root.addEventListener('focusin', function (e) {
         if (state.id && e.target.hasAttribute('data-ed-surface')) setTimeout(renderTools, 0);
       });
-      $('#edArea').addEventListener('keydown', function (e) {
-        if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-        /* e.code: в русской раскладке e.key — не «b». */
-        var flag = ({ KeyB: 'b', KeyI: 'i', KeyU: 'u' })[e.code];
-        if (!flag) return;
-        e.preventDefault();
-        textSurface.format(flag);
-      });
+      bindKeys(textSurface);
 
       $('#edVarsList').addEventListener('click', function (e) {
         var btn = e.target.closest('[data-ed-token]');
@@ -1213,5 +1252,5 @@
     });
   }
 
-  global.CWDocEditor = { mount: mount, nameOf: nameOf, openWindow: openWindow };
+  global.CWDocEditor = { mount: mount, nameOf: nameOf, openWindow: openWindow, letterField: letterField };
 })(typeof self !== 'undefined' ? self : this);

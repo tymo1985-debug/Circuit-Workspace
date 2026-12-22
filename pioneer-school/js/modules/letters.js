@@ -200,6 +200,21 @@ const Letters = {
     return CWTemplates.render(text, data).replace(/[ \t]*(\r?\n)+[ \t]*$/, '');
   },
 
+  /** Письмо с оформлением — экран, печать и предпросмотр (родителю — pre-wrap). */
+  html(text) {
+    return CWDocFormat.html(text, CWDocFormat.forModule(this.MODULE));
+  },
+
+  /** Чистый текст: e-mail и буфер обмена. */
+  plain(text) {
+    return CWDocFormat.plain(text, CWDocFormat.forModule(this.MODULE));
+  },
+
+  /** Текст со знаками WhatsApp. */
+  whatsapp(text) {
+    return CWDocFormat.whatsapp(text, CWDocFormat.forModule(this.MODULE));
+  },
+
   /**
    * Снимок выданного документа. Пишется только когда документ ПОКИНУЛ
    * приложение (печать, PDF) либо по явной кнопке — предпросмотр не пишется.
